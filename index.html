@@ -1,0 +1,3609 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0d1117">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>加密聊天</title>
+<style>
+* { box-sizing:border-box; margin:0; padding:0; }
+:root { --bg:#0d1117; --panel:#161b22; --panel2:#1c2430; --line:#2b3542; --fg:#e6e9ef; --dim:#9aa4b2; --acc:#4f8cff; --danger:#e05252; --me:#1f4f8f; --peer:#212b38; }
+html, body { height:100%; }
+body { background:var(--bg); color:var(--fg); font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+#app { max-width:640px; margin:0 auto; min-height:100%; display:flex; flex-direction:column; }
+.screen { display:none; flex-direction:column; gap:14px; padding:20px 16px; flex:1; }
+.screen.active { display:flex; }
+h1 { font-size:26px; text-align:center; margin-top:10vh; }
+h2 { font-size:20px; }
+.sub { color:var(--dim); text-align:center; }
+.foot { color:var(--dim); text-align:center; font-size:12px; margin-top:auto; padding-bottom:8px; }
+.btn { display:inline-flex; align-items:center; justify-content:center; padding:12px 18px; border:1px solid var(--line); border-radius:10px; background:var(--panel2); color:var(--fg); font-size:15px; cursor:pointer; }
+.btn.primary { background:var(--acc); border-color:var(--acc); color:#fff; }
+.btn.danger { background:var(--danger); border-color:var(--danger); color:#fff; }
+.btn.small { padding:8px 12px; font-size:13px; }
+.btn:active { transform:scale(.98); }
+.field { display:flex; flex-direction:column; gap:6px; }
+label { color:var(--dim); font-size:13px; }
+input[type=password], input[type=text], textarea { width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--fg); font:inherit; resize:none; }
+textarea { min-height:76px; }
+.hint { color:var(--dim); font-size:13px; }
+.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.hidden { display:none !important; }
+.qr { background:#fff; padding:8px; border-radius:8px; width:min(340px,100%); height:auto; }
+.fp { font:700 22px/1.7 ui-monospace,Consolas,monospace; letter-spacing:2px; text-align:center; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 10px; word-break:break-all; user-select:all; }
+.chat-head { display:flex; align-items:center; gap:10px; padding:10px 4px; border-bottom:1px solid var(--line); }
+.chat-head .btn { margin-left:auto; }
+.dot { width:10px; height:10px; border-radius:50%; background:#3fb950; flex:none; }
+.dot.off { background:var(--danger); }
+.fp-mini { font:12px ui-monospace,Consolas,monospace; color:var(--dim); }
+.fp-ok-badge { font-size:12px; color:#2ecc71; border:1px solid #2ecc71; border-radius:999px; padding:2px 8px; white-space:nowrap; }
+.fp-scan-status { color:#2ecc71; font-size:14px; text-align:center; min-height:18px; }
+.fp-scan-status.bad { color:#e74c3c; }
+.msgs { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:10px; padding:12px 0; }
+.msg { max-width:82%; display:flex; flex-direction:column; gap:4px; }
+.msg.me { align-self:flex-end; align-items:flex-end; }
+.msg.peer { align-self:flex-start; align-items:flex-start; }
+.bubble { padding:10px 13px; border-radius:14px; background:var(--peer); word-break:break-word; white-space:pre-wrap; }
+.msg.me .bubble { background:var(--me); border-bottom-right-radius:4px; }
+.msg.peer .bubble { border-bottom-left-radius:4px; }
+.msg .cd { font-size:11px; color:var(--dim); }
+.msg img.m, .msg video.m { max-width:260px; max-height:300px; border-radius:10px; display:block; }
+.prog { height:6px; background:var(--line); border-radius:3px; overflow:hidden; width:180px; margin:4px 0; }
+.prog > div { height:100%; background:var(--acc); width:0; }
+.pstate { font-size:12px; color:var(--dim); }
+.composer { display:flex; flex-direction:column; gap:8px; padding:10px 0 16px; border-top:1px solid var(--line); }
+#txt { min-height:44px; max-height:120px; }
+#toast { position:fixed; left:50%; bottom:70px; transform:translateX(-50%); background:var(--panel2); border:1px solid var(--line); padding:10px 16px; border-radius:10px; font-size:14px; z-index:50; max-width:90vw; }
+#scan-panel { position:fixed; inset:0; background:rgba(0,0,0,.88); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; z-index:60; }
+#scan-video { width:min(90vw,480px); border-radius:12px; }
+#view-panel { position:fixed; inset:0; background:rgba(0,0,0,.92); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; z-index:60; cursor:zoom-out; }
+#view-panel img { max-width:96vw; max-height:86vh; object-fit:contain; }
+#view-panel video { max-width:96vw; max-height:86vh; }
+#view-hint { color:var(--dim); font-size:13px; }
+.note { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:13px; color:var(--dim); line-height:1.8; }
+</style>
+</head>
+<body>
+<div id="app">
+
+<section id="scr-home" class="screen active">
+  <h1>🔒 加密聊天</h1>
+  <p class="sub">1对1 · 端到端加密 · 5分钟即焚<br>密文借公共 Nostr 中继转发，零部署、无需穿透</p>
+  <div class="note">
+    ① 发起方生成 8 位房间码发给对方<br>
+    ② 对方输入房间码加入<br>
+    ③ 双方比对 16 位指纹一致后开聊，消息 5 分钟即焚
+  </div>
+  <button id="btn-ni-init" class="btn primary">发起会话</button>
+  <button id="btn-ni-join" class="btn">加入会话</button>
+  <p class="foot">聊天全程端到端加密，中继只见密文</p>
+</section>
+
+<section id="scr-ni-init" class="screen">
+  <h2>发起会话</h2>
+  <button id="btn-ni-gen" class="btn primary">生成房间码并连接</button>
+  <div id="ni-code-out" class="hidden">
+    <p class="hint">把房间码发给对方（对方选「加入会话」）：</p>
+    <div class="row">
+      <input id="ni-code" type="text" readonly>
+      <button id="btn-ni-copy" class="btn small">复制房间码</button>
+    </div>
+  </div>
+  <p class="hint" id="ni-status">点击上方按钮开始</p>
+  <div class="note">提示：视频单条限 8MB、图片限 5MB。密文在公共中继留存时间不可控（临时密钥+临时房间码，他人无法解密）。</div>
+</section>
+
+<section id="scr-ni-join" class="screen">
+  <h2>加入会话</h2>
+  <p class="hint">输入对方发来的 8 位房间码，通过公共中继完成配对。</p>
+  <div class="field">
+    <label>房间码</label>
+    <input id="ni-room" type="text" placeholder="8位房间码" maxlength="8" autocapitalize="characters">
+  </div>
+  <button id="btn-ni-join-submit" class="btn primary">加入房间</button>
+  <p class="hint" id="ni-status2"></p>
+</section>
+
+<section id="scr-fingerprint" class="screen">
+  <h2>身份核对</h2>
+  <p class="hint">请通过其他通讯工具向对方核对下面的 16 位指纹：</p>
+  <div id="fp" class="fp"></div>
+  <p class="hint">两端指纹必须完全一致才能继续。不一致说明连接可能被劫持。</p>
+  <div class="row">
+    <button id="btn-fp-qr-show" class="btn small">▣ 显示指纹二维码</button>
+    <button id="btn-fp-scan" class="btn small">📷 扫码核对对方指纹</button>
+  </div>
+  <canvas id="fp-qr" class="qr hidden"></canvas>
+  <p class="fp-scan-status" id="fp-scan-status"></p>
+  <div class="row">
+    <button id="btn-fp-ok" class="btn primary">一致，进入聊天</button>
+    <button id="btn-fp-no" class="btn danger">不一致，中止</button>
+  </div>
+</section>
+
+<section id="scr-chat" class="screen">
+  <header class="chat-head">
+    <span class="dot" id="net-dot"></span>
+    <span class="fp-mini" id="fp-mini"></span>
+    <span class="fp-ok-badge hidden" id="fp-ok-badge">✓ 指纹已核对</span>
+    <button id="btn-wipe" class="btn small danger">立即清空</button>
+  </header>
+  <div id="msgs" class="msgs"></div>
+  <div class="composer">
+    <textarea id="txt" rows="1" placeholder="输入消息…（每条 5 分钟即焚）" spellcheck="false"></textarea>
+    <div class="row">
+      <button id="btn-img" class="btn small">📷 图片</button>
+      <button id="btn-vid" class="btn small">🎬 视频</button>
+      <button id="btn-send" class="btn small primary">发送</button>
+    </div>
+  </div>
+  <input type="file" id="file-img" accept="image/*" class="hidden">
+  <input type="file" id="file-vid" accept="video/*" class="hidden">
+</section>
+
+</div>
+<div id="toast" class="hidden"></div>
+<div id="scan-panel" class="hidden">
+  <video id="scan-video" playsinline muted></video>
+  <button id="btn-scan-cancel" class="btn danger">取消扫码</button>
+</div>
+<div id="view-panel" class="hidden">
+  <img id="view-img" class="hidden">
+  <video id="view-vid" class="hidden" controls playsinline></video>
+  <p class="hint" id="view-hint">点击空白处或按 Esc 关闭</p>
+</div>
+<!--SCRIPTS-->
+<script>(()=>{var sn=e=>e/2**32|0,cn=e=>e>>>0;function ce(e,t,r,n){let o=sn(r),s=cn(r);e.setUint32(t,n?s:o,n),e.setUint32(t+4,n?o:s,n)}function pt(e){return e instanceof Uint8Array||ArrayBuffer.isView(e)&&e.constructor.name==="Uint8Array"&&"BYTES_PER_ELEMENT"in e&&e.BYTES_PER_ELEMENT===1}var kt=e=>e?`"${e}" `:"";function ft(e,t=""){if(typeof e!="number")throw new TypeError(kt(t)+"expected number, got "+typeof e);if(!Number.isSafeInteger(e)||e<0)throw new RangeError(kt(t)+"expected integer >= 0, got "+e);return e}function M(e,t,r=""){if(pt(e)&&(t===void 0||e.length===t))return e;t!==void 0&&ft(t,"length");let n=pt(e),o=t!==void 0?` of length ${t}`:"",s=n?`length=${e.length}`:`type=${typeof e}`,i=kt(r)+"expected Uint8Array"+o+", got "+s;throw n?new RangeError(i):new TypeError(i)}var fn=(e,t)=>{if(e===null||typeof e!="object"||Array.isArray(e))throw new TypeError((t==="object"?"":`"${t}" `)+"expected object, got type="+typeof e)},fe=(e,t)=>{fn(e,t);let r=Object.getPrototypeOf(e);if(r!==Object.prototype&&r!==null)throw new TypeError(`"${t}" expected plain object`);if(Object.hasOwn(e,"__proto__"))throw new TypeError(`"${t}.__proto__" is not allowed`)};function Ct(e,t=!0){if(e.destroyed)throw new Error("hash was destroyed");if(t&&e.finished)throw new Error("digest() was already called")}function de(e,t){M(e,void 0,"output");let r=t.outputLen;if(!(e.length>=r))throw new RangeError('"output" expected length >= '+r)}function Mt(...e){for(let t=0;t<e.length;t++)e[t].fill(0)}function bt(e){return new DataView(e.buffer,e.byteOffset,e.byteLength)}function j(e,t){return e<<32-t|e>>>t}var ue=typeof Uint8Array.from([]).toHex=="function"&&typeof Uint8Array.fromHex=="function",an=Array.from({length:256},(e,t)=>t.toString(16).padStart(2,"0"));function xt(e){if(M(e),ue)return e.toHex();let t="";for(let r=0;r<e.length;r++)t+=an[e[r]];return t}function ae(e){return e>=48&&e<=57?e-48:e>=65&&e<=70?e-55:e>=97&&e<=102?e-87:void 0}function Zt(e){if(typeof e!="string")throw new TypeError("hex string expected, got "+typeof e);if(ue)try{return Uint8Array.fromHex(e)}catch(o){throw o instanceof SyntaxError?new RangeError(o.message):o}let t=e.length,r=t/2;if(t%2)throw new RangeError("hex string expected, got unpadded hex of length "+t);let n=new Uint8Array(r);for(let o=0,s=0;o<r;o++,s+=2){let i=ae(e.charCodeAt(s)),c=ae(e.charCodeAt(s+1));if(i===void 0||c===void 0){let a=e[s]+e[s+1];throw new RangeError('hex string expected, got non-hex character "'+a+'" at index '+s)}n[o]=i*16+c}return n}function le(...e){let t=0;for(let n=0;n<e.length;n++){let o=e[n];M(o),t+=o.length}let r=new Uint8Array(t);for(let n=0,o=0;n<e.length;n++){let s=e[n];r.set(s,o),o+=s.length}return r}function dn(e,t,r="opts"){return fe(e,"defaults"),t!==void 0&&fe(t,r),Object.assign(Object.create(null),e,t)}function he(e,t={}){if(typeof e!="function")throw new TypeError('"hashCons" expected function, got type='+typeof e);t=dn({},t,"info");let r=(o,s)=>e(s).update(o).digest(),n=e(void 0);return r.outputLen=n.outputLen,r.blockLen=n.blockLen,r.canXOF=n.canXOF,r.create=o=>e(o),Object.assign(r,t),Object.freeze(r)}function at(e=32){ft(e,"bytesLength");let t=typeof globalThis=="object"?globalThis.crypto:null;if(typeof t?.getRandomValues!="function")throw new Error("crypto.getRandomValues must be defined");if(e>65536)throw new RangeError(`"bytesLength" expected <= 65536, got ${e}`);return t.getRandomValues(new Uint8Array(e))}var pe=e=>({oid:Uint8Array.from([6,9,96,134,72,1,101,3,4,2,e])});function be(e,t,r){return e&t^~e&r}function xe(e,t,r){return e&t^e&r^t&r}var gt=class{blockLen;outputLen;canXOF=!1;padOffset;isLE;buffer;view;finished=!1;length=0;pos=0;destroyed=!1;constructor(t,r,n,o){this.blockLen=t,this.outputLen=r,this.padOffset=n,this.isLE=o,this.buffer=new Uint8Array(t),this.view=bt(this.buffer)}update(t){Ct(this),M(t);let{view:r,buffer:n,blockLen:o}=this,s=t.length,i=!1;for(let c=0;c<s;){let a=Math.min(o-this.pos,s-c);if(a===o){let f=bt(t);for(;o<=s-c;c+=o)this.process(f,c);i=!0;continue}n.set(c===0&&a===s?t:t.subarray(c,c+a),this.pos),this.pos+=a,c+=a,this.pos===o&&(this.process(r,0),this.pos=0,i=!0)}return this.length+=t.length,i&&this.roundClean(),this}digestInto(t){Ct(this),de(t,this),this.finished=!0;let{buffer:r,view:n,blockLen:o,isLE:s}=this,{pos:i}=this;r[i++]=128,r.fill(0,i),this.padOffset>o-i&&(this.process(n,0),r.fill(0)),ce(n,o-8,this.length*8,s),this.process(n,0),this.roundClean();let c=t===r?n:bt(t),a=this.outputLen,f=a/4,d=this.get();if(a%4||f>d.length)throw new Error("invalid outputLen");for(let l=0;l<f;l++)c.setUint32(4*l,d[l],s)}digest(){let{buffer:t,outputLen:r}=this;this.digestInto(t);let n=t.slice(0,r);return this.destroy(),n}_cloneIntoMeta(t){let{buffer:r,length:n,finished:o,destroyed:s,pos:i}=this;return t.destroyed=s,t.finished=o,t.length=n,t.pos=i,i&&t.buffer.set(r),t}clone(){return this._cloneInto()}},ge=Uint32Array.from([1779033703,3144134277,1013904242,2773480762,1359893119,2600822924,528734635,1541459225]);var un=Uint32Array.from([1116352408,1899447441,3049323471,3921009573,961987163,1508970993,2453635748,2870763221,3624381080,310598401,607225278,1426881987,1925078388,2162078206,2614888103,3248222580,3835390401,4022224774,264347078,604807628,770255983,1249150122,1555081692,1996064986,2554220882,2821834349,2952996808,3210313671,3336571891,3584528711,113926993,338241895,666307205,773529912,1294757372,1396182291,1695183700,1986661051,2177026350,2456956037,2730485921,2820302411,3259730800,3345764771,3516065817,3600352804,4094571909,275423344,430227734,506948616,659060556,883997877,958139571,1322822218,1537002063,1747873779,1955562222,2024104815,2227730452,2361852424,2428436474,2756734187,3204031479,3329325298]),Z=new Uint32Array(64),$t=class extends gt{A=0;B=0;C=0;D=0;E=0;F=0;G=0;H=0;constructor(t,r){super(64,t,8,!1),this.A=r[0]|0,this.B=r[1]|0,this.C=r[2]|0,this.D=r[3]|0,this.E=r[4]|0,this.F=r[5]|0,this.G=r[6]|0,this.H=r[7]|0}get(){let{A:t,B:r,C:n,D:o,E:s,F:i,G:c,H:a}=this;return[t,r,n,o,s,i,c,a]}set(t,r,n,o,s,i,c,a){this.A=t|0,this.B=r|0,this.C=n|0,this.D=o|0,this.E=s|0,this.F=i|0,this.G=c|0,this.H=a|0}_cloneInto(t){return(t||=new this.constructor).set(...this.get()),this._cloneIntoMeta(t)}process(t,r){for(let l=0;l<16;l++,r+=4)Z[l]=t.getUint32(r,!1);for(let l=16;l<64;l++){let m=Z[l-15],x=Z[l-2],T=j(m,7)^j(m,18)^m>>>3,B=j(x,17)^j(x,19)^x>>>10;Z[l]=B+Z[l-7]+T+Z[l-16]|0}let{A:n,B:o,C:s,D:i,E:c,F:a,G:f,H:d}=this;for(let l=0;l<64;l++){let m=j(c,6)^j(c,11)^j(c,25),x=d+m+be(c,a,f)+un[l]+Z[l]|0,B=(j(n,2)^j(n,13)^j(n,22))+xe(n,o,s)|0;d=f,f=a,a=c,c=i+x|0,i=s,s=o,o=n,n=x+B|0}n=n+this.A|0,o=o+this.B|0,s=s+this.C|0,i=i+this.D|0,c=c+this.E|0,a=a+this.F|0,f=f+this.G|0,d=d+this.H|0,this.set(n,o,s,i,c,a,f,d)}roundClean(){Mt(Z)}destroy(){this.destroyed=!0,this.set(0,0,0,0,0,0,0,0),Mt(this.buffer)}},Yt=class extends $t{constructor(){super(32,ge)}};var dt=he(()=>new Yt,pe(1));function wt(e,t,r=()=>{}){if(!Array.isArray(e))throw new TypeError(`"${t}" expected array, got type=${typeof e}`);for(let n=0;n<e.length;n++)r(e[n],`${t}[${n}]`);return e}var L=(e,t,r)=>M(e,t,r),zt=ft;function $(e,t="object"){if(e===null||typeof e!="object"||Array.isArray(e))throw new TypeError(t==="object"?"expected valid options object":`"${t}" expected object, got type=${typeof e}`);return e}function W(e,t){if(typeof e!="function")throw new TypeError(`"${t}" is invalid: expected function, got ${typeof e}`);return e}var we=xt,tt=(...e)=>le(...e),me=e=>Zt(e),mt=pt,Ee=e=>at(e),yt=BigInt(0),ye=BigInt(1),ln=e=>e?`"${e}" `:"";function z(e,t=""){if(typeof e!="boolean")throw new TypeError(ln(t)+"expected boolean, got type="+typeof e);return e}function hn(e){if(typeof e=="bigint"){if(!Y(e))throw new RangeError("positive bigint expected, got "+e)}else zt(e);return e}function Et(e,t=""){if(typeof e!="number"){let r=t&&`"${t}" `;throw new TypeError(r+"expected number, got type="+typeof e)}if(!Number.isSafeInteger(e)){let r=t&&`"${t}" `;throw new RangeError(r+"expected safe integer, got "+e)}}function Be(e){if(typeof e!="string")throw new TypeError("hex string expected, got "+typeof e);return e===""?yt:BigInt("0x"+e)}function P(e){return Be(xt(e))}function Pt(e){return Be(xt(Wt(M(e)).reverse()))}function Bt(e,t){if(ft(t),t===0)throw new Error("zero output length is invalid");e=hn(e);let r=t*2,n=e.toString(16);if(n.length>r)throw new RangeError("number is too large");return Zt(n.padStart(r,"0"))}function Kt(e,t){return Bt(e,t).reverse()}function Wt(e){return Uint8Array.from(L(e))}function Se(e){if(typeof e!="string")throw new TypeError("ascii string expected, got "+typeof e);return Uint8Array.from(e,(t,r)=>{let n=t.charCodeAt(0);if(t.length!==1||n>127)throw new RangeError(`string contains non-ASCII character "${e[r]}" with code ${n} at position ${r}`);return n})}function Y(e){return typeof e=="bigint"&&yt<=e}function Vt(e,t,r){return Y(e)&&Y(t)&&Y(r)&&t<=e&&e<r}function ve(e,t,r,n){if(!Vt(t,r,n))throw new RangeError("expected valid "+e+": "+r+" <= n < "+n+", got "+t)}function et(e){if(e<yt)throw new Error("expected non-negative bigint, got "+e);return e===yt?0:e.toString(2).length}var St=e=>(Et(e,"n"),(ye<<BigInt(e))-ye);function vt(e,t={},r={},n="object"){$(e,n),$(t,"fields"),$(r,"optFields");function o(i,c,a){let f=n==="object"?`param "${String(i)}"`:`"${n}.${String(i)}"`,d=e[i];if(!Object.hasOwn(e,i)&&(a?d!==void 0:c!=="function"))throw new TypeError(`${f} is invalid: expected own property`);if(a&&d===void 0)return;let l=typeof d;if(l!==c||d===null)throw new TypeError(`${f} is invalid: expected ${c}, got ${l}`)}let s=(i,c)=>Object.entries(i).forEach(([a,f])=>o(a,f,c));s(t,!1),s(r,!0)}var I=BigInt(0),O=BigInt(1),V=BigInt(2),Ae=BigInt(3),Gt=BigInt(4),Fe=BigInt(5),pn=BigInt(7),Ie=BigInt(8),bn=BigInt(9),xn=BigInt(15),_e=BigInt(16),gn=BigInt("0x10000000000000000");function k(e,t){if(t<=I)throw new Error("mod: expected positive modulus, got "+t);let r=e%t;return r>=I?r:t+r}function yn(e,t,r){if(r<=O)throw new Error("pow: expected modulus > 1, got "+r);if(typeof t!="bigint")throw new TypeError("invalid exponent: expected bigint, got "+typeof t);if(t<I)throw new Error("invalid exponent, negatives unsupported");if(t===I)return O;if(t===O)return e;let n=e%r;if(n<I&&(n+=r),t<gn){let c=O;for(;t>I;)t&O&&(c=c*n%r),n=n*n%r,t>>=O;return c}let o=[];for(;t>I;)o.push(Number(t&xn)),t>>=Gt;let s=new Array(16);s[0]=O,s[1]=n;for(let c=2;c<16;c++)s[c]=s[c-1]*n%r;let i=s[o[o.length-1]];for(let c=o.length-2;c>=0;c--){i=i*i%r,i=i*i%r,i=i*i%r,i=i*i%r;let a=o[c];a!==0&&(i=i*s[a]%r)}return i}function N(e,t,r){if(r<=O)throw new Error("pow2: expected modulus > 1, got "+r);if(t<I)throw new Error("pow2: expected non-negative exponent, got "+t);let n=e;for(;t-- >I;)n*=n,n%=r;return n}function Re(e,t){if(e===I)throw new Error("invert: expected non-zero number");if(t<=O)throw new Error("invert: expected modulus > 1, got "+t);let r=k(e,t),n=t,o=I,s=O;for(;r!==I;){let c=n/r,a=n-r*c,f=o-s*c;n=r,r=a,o=s,s=f}if(n!==O)throw new Error("invert: does not exist");return k(o,t)}function Xt(e,t,r){let n=e;if(!n.eql(n.sqr(t),r))throw new Error("Cannot find square root")}function Qt(e,t){if((e&O)===I)throw new Error(t+": expected odd modulus, got "+e)}function He(e,t){let r=e,n=(r.ORDER+O)/Gt,o=r.pow(t,n);return Xt(r,o,t),o}function wn(e,t){let r=e,n=(r.ORDER-Fe)/Ie,o=r.mul(t,V),s=r.pow(o,n),i=r.mul(t,s),c=r.mul(r.mul(i,V),s),a=r.mul(i,r.sub(c,r.ONE));return Xt(r,a,t),a}function mn(e){let t=rt(e),r=Le(e),n=r(t,t.neg(t.ONE)),o=r(t,n),s=r(t,t.neg(n)),i=(e+pn)/_e;return((c,a)=>{let f=c,d=f.pow(a,i),l=f.mul(d,n),m=f.mul(d,o),x=f.mul(d,s),T=f.eql(f.sqr(l),a),B=f.eql(f.sqr(m),a);d=f.cmov(d,l,T),l=f.cmov(x,m,B);let F=f.eql(f.sqr(l),a),D=f.cmov(d,l,F);return Xt(f,D,a),D})}function Le(e){if(e<Ae)throw new Error("sqrt is not defined for small field");Qt(e,"tonelliShanks");let t=e-O,r=0;for(;t%V===I;)t/=V,r++;let n=V,o=rt(e);for(;Oe(o,n)===1;)if(n++>1e3)throw new Error("Cannot find square root: probably non-prime P");if(r===1)return He;let s=o.pow(n,t),i=(t+O)/V;return function(a,f){let d=a;if(d.is0(f))return f;if(Oe(d,f)!==1)throw new Error("Cannot find square root");let l=r,m=d.mul(d.ONE,s),x=d.pow(f,t),T=d.pow(f,i);for(;!d.eql(x,d.ONE);){if(d.is0(x))throw new Error("Cannot find square root: probably non-prime P");let B=1,F=d.sqr(x);for(;!d.eql(F,d.ONE);)if(B++,F=d.sqr(F),B===l)throw new Error("Cannot find square root");let D=O<<BigInt(l-B-1),G=d.pow(m,D);l=B,m=d.sqr(G),x=d.mul(x,m),T=d.mul(T,G)}return T}}function En(e){return Qt(e,"Fp.sqrt"),e%Gt===Ae?He:e%Ie===Fe?wn:e%_e===bn?mn(e):Le(e)}var Bn=["create","isValid","is0","neg","inv","sqrt","sqr","eql","add","sub","mul","pow","div","addN","subN","mulN","sqrN"];function nt(e){if($(e,"field"),typeof e.ORDER!="bigint")throw new TypeError('param "ORDER" is invalid: expected bigint, got '+typeof e.ORDER);Et(e.BYTES,"BYTES"),Et(e.BITS,"BITS");for(let t of Bn)W(e[t],"field."+t);if(e.BYTES<1||e.BITS<1)throw new Error("invalid field: expected BYTES/BITS > 0");if(e.ORDER<=O)throw new Error("invalid field: expected ORDER > 1, got "+e.ORDER);return e}function Jt(e,t,r=!1){nt(e),wt(t,"nums"),z(r,"passZero");let n=e,o=new Array(t.length).fill(r?n.ZERO:void 0),s=t.reduce((c,a,f)=>n.is0(a)?c:(o[f]=c,n.mul(c,a)),n.ONE),i=n.inv(s);return t.reduceRight((c,a,f)=>n.is0(a)?c:(o[f]=n.mul(c,o[f]),n.mul(c,a)),i),o}function Oe(e,t){nt(e);let r=e;Qt(r.ORDER,"FpLegendre");let n=(r.ORDER-O)/V,o=r.pow(t,n),s=r.eql(o,r.ONE),i=r.eql(o,r.ZERO),c=r.eql(o,r.neg(r.ONE));if(!s&&!i&&!c)throw new Error("invalid Legendre symbol result");return s?1:i?0:-1}function Sn(e,t){if(t!==void 0&&zt(t),e<=I)throw new Error("invalid n length: expected positive n, got "+e);if(t!==void 0&&t<1)throw new Error("invalid n length: expected positive bit length, got "+t);let r=et(e);if(t!==void 0&&t<r)throw new Error(`invalid n length: expected nBitLength (${t}) >= bitLen(n) (${r})`);let n=t!==void 0?t:r,o=Math.ceil(n/8);return{nBitLength:n,nByteLength:o}}var Te=new WeakMap,Rt=class{ORDER;BITS;BYTES;isLE;ZERO=I;ONE=O;_lengths;_mod;constructor(t,r={}){if(t<=O)throw new Error("invalid field: expected ORDER > 1, got "+t);let n;this.isLE=!1,r!=null&&typeof r=="object"&&(typeof r.BITS=="number"&&(n=r.BITS),typeof r.sqrt=="function"&&Object.defineProperty(this,"sqrt",{value:r.sqrt,enumerable:!0}),typeof r.isLE=="boolean"&&(this.isLE=r.isLE),r.allowedLengths&&(this._lengths=Object.freeze(r.allowedLengths.slice())),typeof r.modFromBytes=="boolean"&&(this._mod=r.modFromBytes));let{nBitLength:o,nByteLength:s}=Sn(t,n);if(s>2048)throw new Error("invalid field: expected ORDER of <= 2048 bytes");this.ORDER=t,this.BITS=o,this.BYTES=s,Object.freeze(this)}create(t){return k(t,this.ORDER)}isValid(t){if(typeof t!="bigint")throw new TypeError("invalid field element: expected bigint, got "+typeof t);return I<=t&&t<this.ORDER}is0(t){return t===I}isValidNot0(t){return!this.is0(t)&&this.isValid(t)}isOdd(t){return(t&O)===O}neg(t){return k(-t,this.ORDER)}eql(t,r){return t===r}sqr(t){return k(t*t,this.ORDER)}add(t,r){return k(t+r,this.ORDER)}sub(t,r){return k(t-r,this.ORDER)}mul(t,r){return k(t*r,this.ORDER)}pow(t,r){return yn(t,r,this.ORDER)}div(t,r){return k(t*Re(r,this.ORDER),this.ORDER)}sqrN(t){return t*t}addN(t,r){return t+r}subN(t,r){return t-r}mulN(t,r){return t*r}inv(t){return Re(t,this.ORDER)}sqrt(t){let r=Te.get(this);return r||Te.set(this,r=En(this.ORDER)),r(this,t)}toBytes(t){return this.isLE?Kt(t,this.BYTES):Bt(t,this.BYTES)}fromBytes(t,r=!1){L(t);let{_lengths:n,BYTES:o,isLE:s,ORDER:i,_mod:c}=this;if(n){if(t.length<1||!n.includes(t.length)||t.length>o)throw new Error("Field.fromBytes: expected "+n+" bytes, got "+t.length);let f=new Uint8Array(o);f.set(t,s?0:f.length-t.length),t=f}if(t.length!==o)throw new Error("Field.fromBytes: expected "+o+" bytes, got "+t.length);let a=s?Pt(t):P(t);if(c&&(a=k(a,i)),!r&&!this.isValid(a))throw new Error("invalid field element: outside of range 0..ORDER");return a}invertBatch(t){return Jt(this,t,!0)}cmov(t,r,n){return z(n,"condition"),n?r:t}};function rt(e,t={}){return Object.freeze(Rt.prototype),new Rt(e,t)}function De(e){if(typeof e!="bigint")throw new Error("field order must be bigint");if(e<=O)throw new Error("field order must be greater than 1");let t=et(e-O);return Math.ceil(t/8)}function vn(e){let t=De(e);return t+Math.ceil(t/2)}function Ue(e,t,r=!1){L(e);let n=e.length,o=De(t),s=Math.max(vn(t),16);if(n<s||n>1024)throw new Error("expected "+s+"-1024 bytes of input, got "+n);let i=r?Pt(e):P(e),c=k(i,t-O)+O;return r?Kt(c,o):Bt(c,o)}var ne=BigInt(0),ut=BigInt(1),Rn=BigInt(4),te=16,Ne=128,On=5,qe=2**31;function Tt(e){let t=e;if(typeof t!="function")throw new TypeError('"Point" expected constructor, got type='+typeof e);W(t.fromAffine,"Point.fromAffine"),W(t.fromBytes,"Point.fromBytes"),W(t.fromHex,"Point.fromHex"),$(t.BASE,"Point.BASE"),$(t.ZERO,"Point.ZERO"),nt(t.Fp),nt(t.Fn)}function ke(e,t){Tt(e),Me(t,e);let r=Jt(e.Fp,t.map(n=>n.Z));return t.map((n,o)=>e.fromAffine(n.toAffine(r[o])))}function Tn(e,t,r=1){if(!Number.isSafeInteger(e)||e<r||e>t)throw new Error("invalid window size, expected ["+r+".."+t+"], got W="+e)}function An(e,t){let r=e*(4*t+128);if(r>qe)throw new Error("invalid window size: table would need ~"+Math.ceil(r/2**20)+" MiB, max "+qe/2**20+" MiB")}function Ce(e,t){if(e!==void 0){W(e,"randomBytes");try{let r=e(t);if(!mt(r)||r.length!==t)return}catch{return}return e}}function Me(e,t){wt(e,"points"),e.forEach((r,n)=>{if(!(r instanceof t))throw new Error("invalid point at index "+n)})}function Fn(e,t,r){if(!Array.isArray(e))throw new Error("array of scalars expected");e.forEach((n,o)=>{if(!(r===void 0?t.isValid(n):Y(n)&&n<r))throw new Error("invalid scalar at index "+o)})}var Ze=new WeakMap;function ee(e){return Ze.get(e)||1}function In(e,t){let r=e.double(),n=[e];for(let o=1;o<t;o++)n.push(n[o-1].add(r));return n}function _n(e,t){let r=2**t,n=r/2,o=BigInt(r-1),s=[];for(;e>ne;){let i=0;e&ut&&(i=Number(e&o),i>=n&&(i-=r),e-=BigInt(i)),s.push(i),e>>=ut}return s}function Hn(e,t,r){let n=2**t,o=n/2,s=BigInt(n-1),i=BigInt(t),c=[];for(let a=0;a<r;a++){let f=Number(e&s);e>>=i,f>o&&(f-=n,e+=ut),c.push(f)}if(e!==ne)throw new Error("invalid wnaf");return c}function Ln(e,t,r){let n=0;for(let s of r)n=Math.max(n,s.length);let o=e;for(let s=n-1;s>=0;s--){s!==n-1&&(o=o.double());for(let i=0;i<r.length;i++){let c=r[i][s];if(c){let a=t[i][Math.abs(c)-1>>1];o=o.add(c<0?a.negate():a)}}}return o}var Ot=class{Point;BASE;ZERO;randomBytes;wnafPrecomputes=new WeakMap;baseCanBeBlinded;bits;constructor(t,r){Tt(t),this.randomBytes=Ce(r,te),this.Point=t,this.BASE=t.BASE,this.ZERO=t.ZERO,this.bits=t.Fn.BITS}buildWnafTable(t,r,n){let o=Math.ceil(n/r)+1,s=2**(r-1),i=[],c=t;for(let a=0;a<o;a++){let f=c;for(let d=0;d<s;d++)i.push(f),f=f.add(c);c=i[i.length-1].double()}return{W:r,bits:n,windows:o,comp:i}}wnafCachedCT(t,r){let{W:n,windows:o,comp:s}=t,i=2**(n-1),c=Hn(r,n,o),a=this.ZERO,f=this.BASE;for(let d=0;d<o;d++){let l=c[d],m=d*i,x=Math.abs(l)-1,T=s[m];for(let F=1;F<i;F++)T=F===x?s[m+F]:T;let B=T.negate();l===0?f=f.add(s[m]):a=a.add(l<0?B:T)}return{p:a,f}}getWnafPrecomputes(t,r,n,o){let s=this.wnafPrecomputes.get(r),i=s?.find(c=>c.W===t&&c.bits===n);return i||(i=this.buildWnafTable(r,t,n),typeof o=="function"&&(i={...i,comp:o(i.comp)}),s||(s=[],this.wnafPrecomputes.set(r,s)),s.push(i)),i}assertPoint(t){if(!(t instanceof this.Point))throw new TypeError('"point" expected Point instance, got type='+typeof t)}validateMulInput(t,r){if(this.assertPoint(t),!Vt(r,ut,this.Point.Fn.ORDER))throw new Error("invalid scalar")}runCT(t,r,n,o){let s=ee(t);return s===1?this.fixedWindowCT(t,r,n):this.wnafCachedCT(this.getWnafPrecomputes(s,t,n,o),r)}mulCT(t,r,n){return this.validateMulInput(t,r),this.runCT(t,r,this.bits,n)}mulCTBlinded(t,r,n){if(this.validateMulInput(t,r),this.randomBytes===void 0)throw new Error("randomBytes is required for scalar blinding");let o=this.Point.Fn.BITS+Ne,s=this.randomBytes(te);if(!mt(s)||s.length!==te)throw new Error("randomBytes returned invalid byte array");s[0]=s[0]&63|128;let i=r+P(s)*this.Point.Fn.ORDER;return this.runCT(t,i,o,n)}fixedWindowCT(t,r,n){let o=On,s=1<<o,i=St(o),c=new Array(s);c[0]=this.ZERO;for(let d=1;d<s;d++)c[d]=c[d-1].add(t);let a=Math.ceil(n/o),f=this.ZERO;for(let d=a-1;d>=0;d--){if(d!==a-1)for(let x=0;x<o;x++)f=f.double();let l=Number(r>>BigInt(d*o)&i),m=c[0];for(let x=1;x<s;x++)m=x===l?c[x]:m;f=f.add(m)}return{p:f,f}}shouldBlind(t,r){return this.randomBytes===void 0?!1:r===ut?!0:t!==this.BASE?!1:(this.baseCanBeBlinded===void 0&&(this.baseCanBeBlinded=this.mulUnsafe(this.BASE,this.Point.Fn.ORDER).is0()),this.baseCanBeBlinded)}mulSecret(t,r,n,o){return this.shouldBlind(t,n)?this.mulCTBlinded(t,r,o):this.mulCT(t,r,o)}mulUnsafe(t,r,n){if(this.assertPoint(t),!Y(r))throw new Error("invalid scalar");let o=ee(t);if(o===1||r>=this.Point.Fn.ORDER)return At(this.Point,[t],[r],!0);let s=this.getWnafPrecomputes(o,t,this.bits,n);return this.wnafCachedCT(s,r).p}setWindowSize(t,r){this.assertPoint(t),Tn(r,this.bits);let n=Math.ceil((this.bits+Ne)/r)+1;An(n*2**(r-1),this.Point.Fp.BYTES),Ze.set(t,r),this.wnafPrecomputes.delete(t)}hasWindowSize(t){return ee(t)!==1}};function At(e,t,r,n=!1){if(Tt(e),Me(t,e),z(n,"allowOversized"),Fn(r,e.Fn,n?e.Fn.ORDER**Rn:void 0),t.length!==r.length)throw new Error("arrays of points and scalars must have equal length");let o=t.map(i=>In(i,4)),s=r.map(i=>_n(i,4));return Ln(e.ZERO,o,s)}function je(e,t,r){if(t){if(t.ORDER!==e)throw new Error("Field.ORDER must match order: Fp == p, Fn == n");return nt(t),t}else return rt(e,{isLE:r})}function $e(e,t,r={},n){if(e!=="weierstrass"&&e!=="edwards")throw new Error('expected curve type "weierstrass" or "edwards"');if(n===void 0&&(n=e==="edwards"),!t||typeof t!="object")throw new Error(`expected valid ${e} CURVE object`);vt(r);for(let a of["p","n","h"]){let f=t[a];if(!(Y(f)&&f!==ne))throw new Error(`CURVE.${a} must be positive bigint`)}let o=je(t.p,r.Fp,n),s=je(t.n,r.Fn,n),c=["Gx","Gy","a",e==="weierstrass"?"b":"d"];for(let a of c)if(!o.isValid(t[a]))throw new Error(`CURVE.${a} must be valid field element of CURVE.Fp`);return t=Object.freeze(Object.assign({},t)),{CURVE:t,Fp:o,Fn:s}}function re(e,t){return function(n){let o=e(n);return{secretKey:o,publicKey:t(o)}}}var Ye=(e,t)=>(e+(e>=0?t:-t)/Un)/t;function Dn(e,t,r){ve("scalar",e,ot,r);let[[n,o],[s,i]]=t,c=Ye(i*e,r),a=Ye(-o*e,r),f=e-c*n-a*s,d=-c*o-a*i,l=f<ot,m=d<ot;l&&(f=-f),m&&(d=-d);let x=St(Math.ceil(et(r)/2))+lt;if(f<ot||f>=x||d<ot||d>=x)throw new Error("splitScalar (endomorphism): failed for k");return{k1neg:l,k1:f,k2neg:m,k2:d}}var ot=BigInt(0),lt=BigInt(1),Un=BigInt(2),oe=BigInt(3),Nn=BigInt(4);function ze(e,t={}){let r=$e("weierstrass",e,t),n=r.Fp,o=r.Fn,s=r.CURVE,{h:i,n:c}=s;vt(t,{},{allowInfinityPoint:"boolean",clearCofactor:"function",isTorsionFree:"function",fromBytes:"function",toBytes:"function",endo:"object",randomBytes:"function"});let{endo:a,allowInfinityPoint:f,clearCofactor:d,isTorsionFree:l,fromBytes:m,toBytes:x}=t,T=t.randomBytes===void 0?Ee:t.randomBytes;if(a&&(!n.is0(s.a)||typeof a.beta!="bigint"||!Array.isArray(a.basises)))throw new Error('invalid endo: expected "beta": bigint and "basises": array');let B=a?{beta:a.beta,basises:a.basises.map(S=>[...S])}:void 0,F=jn(n,o);function D(){if(!n.isOdd)throw new Error("compression is not supported: Field does not have .isOdd()")}function G(S,u,h){if(u.is0()){if(!f)throw new Error("bad point: ZERO");return Uint8Array.of(0)}let{x:p,y:g}=u.toAffine(),y=n.toBytes(p);if(z(h,"isCompressed"),h){D();let b=!n.isOdd(g);return tt(qn(b),y)}else return tt(Uint8Array.of(4),y,n.toBytes(g))}function Ht(S){L(S,void 0,"Point");let{publicKey:u,publicKeyUncompressed:h}=F,p=S.length,g=S[0],y=S.subarray(1);if(f&&p===1&&g===0)return{x:n.ZERO,y:n.ZERO};if(p===u&&(g===2||g===3)){let b=n.fromBytes(y);if(!n.isValid(b))throw new Error("bad point: is not on curve, wrong x");let E=se(b),w;try{w=n.sqrt(E)}catch(_){let U=_ instanceof Error?": "+_.message:"";throw new Error("bad point: is not on curve, sqrt error"+U)}D();let A=n.isOdd(w);return(g&1)===1!==A&&(w=n.neg(w)),{x:b,y:w}}else if(p===h&&g===4){let b=n.BYTES,E=n.fromBytes(y.subarray(0,b)),w=n.fromBytes(y.subarray(b,b*2));if(!Ut(E,w))throw new Error("bad point: is not on curve");return{x:E,y:w}}else throw new Error(`bad point: got length ${p}, expected compressed=${u} or uncompressed=${h}`)}let Lt=x===void 0?G:x,Dt=m===void 0?Ht:m,K=n.mul(s.b,oe),X=n.is0(s.a)?S=>n.ZERO:S=>n.mul(s.a,S);function se(S){let u=n.sqr(S),h=n.mul(u,S);return n.add(n.add(h,n.mul(S,s.a)),s.b)}function Ut(S,u){let h=n.sqr(u),p=se(S);return n.eql(h,p)}if(!Ut(s.Gx,s.Gy))throw new Error("bad curve params: generator point");let nn=n.mul(n.pow(s.a,oe),Nn),rn=n.mul(n.sqr(s.b),BigInt(27));if(n.is0(n.add(nn,rn)))throw new Error("bad curve params: a or b");function Nt(S,u,h=!1){if(!n.isValid(u)||h&&n.is0(u))throw new Error(`bad point coordinate ${S}`);return typeof u=="object"&&u!==null?n.create(u):u}function ht(S){if(!(S instanceof R))throw new Error("Weierstrass Point expected")}function on(S){if(!B||!B.basises)throw new Error("no endo");return Dn(S,B.basises,o.ORDER)}function qt(S,u,h,p){if(!o.isValid(p))throw new RangeError("invalid scalar: out of range");if(B){let{k1neg:g,k1:y,k2neg:b,k2:E}=on(p),w=new R(n.mul(h.X,B.beta),h.Y,h.Z);S.push(g?h.negate():h,b?w.negate():w),u.push(y,E)}else S.push(h),u.push(p)}let ie=new WeakSet;class R{static BASE=new R(s.Gx,s.Gy,n.ONE);static ZERO=new R(n.ZERO,n.ONE,n.ZERO);static Fp=n;static Fn=o;X;Y;Z;constructor(u,h,p){this.X=Nt("x",u),this.Y=Nt("y",h,!0),this.Z=Nt("z",p),Object.freeze(this)}static CURVE(){return s}static fromAffine(u){let{x:h,y:p}=u||{};if(!u||!n.isValid(h)||!n.isValid(p))throw new Error("invalid affine point");if(u instanceof R)throw new Error("projective point not allowed");return n.is0(h)&&n.is0(p)?R.ZERO:new R(h,p,n.ONE)}static fromBytes(u){let h=R.fromAffine(Dt(L(u,void 0,"point")));return h.assertValidity(),h}static fromHex(u){return R.fromBytes(me(u))}get x(){return this.toAffine().x}get y(){return this.toAffine().y}precompute(u=6,h=!0){return Q.setWindowSize(this,u),h||this.multiply(oe),this}assertValidity(){let u=this;if(u.is0()){if(f&&n.is0(u.X)&&n.eql(u.Y,n.ONE)&&n.is0(u.Z))return;throw new Error("bad point: ZERO")}if(ie.has(u))return;let{x:h,y:p}=u.toAffine();if(!n.isValid(h)||!n.isValid(p))throw new Error("bad point: x or y not field elements");if(!Ut(h,p))throw new Error("bad point: equation left != right");if(!u.isTorsionFree())throw new Error("bad point: not in prime-order subgroup");ie.add(u)}hasEvenY(){let{y:u}=this.toAffine();if(!n.isOdd)throw new Error("Field doesn't support isOdd");return!n.isOdd(u)}equals(u){ht(u);let{X:h,Y:p,Z:g}=this,{X:y,Y:b,Z:E}=u,w=n.eql(n.mul(h,E),n.mul(y,g)),A=n.eql(n.mul(p,E),n.mul(b,g));return w&&A}negate(){return new R(this.X,n.neg(this.Y),this.Z)}double(){let{X:u,Y:h,Z:p}=this,g=n.ZERO,y=n.ZERO,b=n.ZERO,E=n.mul(u,u),w=n.mul(h,h),A=n.mul(p,p),v=n.mul(u,h);return v=n.add(v,v),b=n.mul(u,p),b=n.add(b,b),g=X(b),y=n.mul(K,A),y=n.add(g,y),g=n.sub(w,y),y=n.add(w,y),y=n.mul(g,y),g=n.mul(v,g),b=n.mul(K,b),A=X(A),v=n.sub(E,A),v=X(v),v=n.add(v,b),b=n.add(E,E),E=n.add(b,E),E=n.add(E,A),E=n.mul(E,v),y=n.add(y,E),A=n.mul(h,p),A=n.add(A,A),E=n.mul(A,v),g=n.sub(g,E),b=n.mul(A,w),b=n.add(b,b),b=n.add(b,b),new R(g,y,b)}add(u){ht(u);let{X:h,Y:p,Z:g}=this,{X:y,Y:b,Z:E}=u,w=n.ZERO,A=n.ZERO,v=n.ZERO,_=n.mul(h,y),U=n.mul(p,b),q=n.mul(g,E),J=n.add(h,p),H=n.add(y,b);J=n.mul(J,H),H=n.add(_,U),J=n.sub(J,H),H=n.add(h,g);let C=n.add(y,E);return H=n.mul(H,C),C=n.add(_,q),H=n.sub(H,C),C=n.add(p,g),w=n.add(b,E),C=n.mul(C,w),w=n.add(U,q),C=n.sub(C,w),v=X(H),w=n.mul(K,q),v=n.add(w,v),w=n.sub(U,v),v=n.add(U,v),A=n.mul(w,v),U=n.add(_,_),U=n.add(U,_),q=X(q),H=n.mul(K,H),U=n.add(U,q),q=n.sub(_,q),q=X(q),H=n.add(H,q),_=n.mul(U,H),A=n.add(A,_),_=n.mul(C,H),w=n.mul(J,w),w=n.sub(w,_),_=n.mul(J,U),v=n.mul(C,v),v=n.add(v,_),new R(w,A,v)}subtract(u){return ht(u),this.add(u.negate())}is0(){return this.equals(R.ZERO)}multiply(u){if(!o.isValidNot0(u))throw new RangeError("invalid scalar: out of range");let{p:h,f:p}=Q.mulSecret(this,u,i,jt);return jt([h,p])[0]}multiplyUnsafe(u){let h=this,p=u;if(!o.isValid(p))throw new RangeError("invalid scalar: out of range");if(p===ot||h.is0())return R.ZERO;if(p===lt)return h;if(Q.hasWindowSize(this))return Q.mulUnsafe(h,p,jt);let g=[],y=[];return qt(g,y,h,p),At(R,g,y)}mulAddUnsafe(u,h,p){ht(h);let g=[],y=[];return qt(g,y,this,u),qt(g,y,h,p),At(R,g,y)}toAffine(u){let h=this,p=u;if(p!=null&&!n.isValid(p))throw new RangeError('"invertedZ" expected valid field element');let{X:g,Y:y,Z:b}=h;if(n.eql(b,n.ONE))return{x:g,y};let E=h.is0();p==null&&(p=E?n.ONE:n.inv(b));let w=n.mul(g,p),A=n.mul(y,p),v=n.mul(b,p);if(E)return{x:n.ZERO,y:n.ZERO};if(!n.eql(v,n.ONE))throw new Error("invZ was invalid");return{x:w,y:A}}isTorsionFree(){return i===lt?!0:l?l(R,this):Q.mulUnsafe(this,c).is0()}clearCofactor(){return i===lt?this:d?d(R,this):this.multiplyUnsafe(i)}isSmallOrder(){return i===lt?this.is0():this.clearCofactor().is0()}toBytes(u=!0){return z(u,"isCompressed"),this.assertValidity(),Lt(R,this,u)}toHex(u=!0){return we(this.toBytes(u))}toString(){return`<Point ${this.is0()?"ZERO":this.toHex()}>`}}let jt=S=>ke(R,S),Q=new Ot(R,T);return Q.bits>=6&&R.BASE.precompute(6),Object.freeze(R.prototype),Object.freeze(R),R}function qn(e){return Uint8Array.of(e?2:3)}function jn(e,t){return{secretKey:t.BYTES,publicKey:1+e.BYTES,publicKeyUncompressed:1+2*e.BYTES,publicKeyHasPrefix:!0,signature:2*t.BYTES}}var It={p:BigInt("0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f"),n:BigInt("0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"),h:BigInt(1),a:BigInt(0),b:BigInt(7),Gx:BigInt("0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"),Gy:BigInt("0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8")},kn={beta:BigInt("0x7ae96a2b657c07106e64479eac3434e99cf0497512f58995c1396c28719501ee"),basises:[[BigInt("0x3086d221a7d46bcde86c90e49284eb15"),-BigInt("0xe4437ed6010e88286f547fa90abfe4c3")],[BigInt("0x114ca50f7a8e2f3f657c1108d9d44cfd8"),BigInt("0x3086d221a7d46bcde86c90e49284eb15")]]},Cn=BigInt(0),Pe=BigInt(2);function Mn(e){let t=It.p,r=BigInt(3),n=BigInt(6),o=BigInt(11),s=BigInt(22),i=BigInt(23),c=BigInt(44),a=BigInt(88),f=e*e*e%t,d=f*f*e%t,l=N(d,r,t)*d%t,m=N(l,r,t)*d%t,x=N(m,Pe,t)*f%t,T=N(x,o,t)*x%t,B=N(T,s,t)*T%t,F=N(B,c,t)*B%t,D=N(F,a,t)*F%t,G=N(D,c,t)*B%t,Ht=N(G,r,t)*d%t,Lt=N(Ht,i,t)*T%t,Dt=N(Lt,n,t)*f%t,K=N(Dt,Pe,t);if(!it.eql(it.sqr(K),e))throw new Error("Cannot find square root");return K}var it=rt(It.p,{sqrt:Mn}),ct=ze(It,{Fp:it,endo:kn});var Ke=Object.create(null);function Ft(e,...t){let r=Ke[e];if(r===void 0){let n=dt(Se(e));r=tt(n,n),Ke[e]=r}return dt(tt(r,...t))}var Ve=e=>e.toBytes(!0).slice(1),Ge=({x:e})=>it.toBytes(e),_t=e=>!it.isOdd(e);function Xe(e){let{Fn:t,BASE:r}=ct,n=t.fromBytes(L(e,32,"secretKey")),s=r.multiply(n).toAffine();return{scalar:_t(s.y)?n:t.neg(n),bytes:Ge(s)}}function Qe(e){let t=it;if(!t.isValidNot0(e))throw new Error("invalid x: Fail if x \u2265 p");let r=t.sqr(e),n=t.add(t.mulN(r,e),BigInt(7)),o=t.sqrt(n);_t(o)||(o=t.neg(o));let s=ct.fromAffine({x:e,y:o});return s.assertValidity(),s}var st=P;function Je(...e){return ct.Fn.create(st(Ft("BIP0340/challenge",...e)))}function We(e){return Xe(e).bytes}function Zn(e,t,r=at(32)){let{Fn:n,BASE:o}=ct,s=Wt(L(e,void 0,"message")),{bytes:i,scalar:c}=Xe(t),a=L(r,32,"auxRand"),f=n.toBytes(c^st(Ft("BIP0340/aux",a))),d=Ft("BIP0340/nonce",f,i,s),l=n.create(st(d));if(l===Cn)throw new Error("sign failed: k is zero");let x=o.multiply(l).toAffine(),T=_t(x.y)?l:n.neg(l),B=Ge(x),F=Je(B,i,s),D=new Uint8Array(64);if(D.set(B,0),D.set(n.toBytes(n.create(T+F*c)),32),!tn(D,s,i))throw new Error("sign: Invalid signature produced");return D}function tn(e,t,r){let{Fp:n,Fn:o,BASE:s}=ct,i=L(e,64,"signature"),c=L(t,void 0,"message"),a=L(r,32,"publicKey");try{let f=Qe(st(a)),d=i.subarray(0,32),l=st(d);if(!n.isValidNot0(l))return!1;let m=st(i.subarray(32,64));if(!o.isValidNot0(m))return!1;let x=Je(d,Ve(f),c),T=s.mulAddUnsafe(m,f,o.neg(x)),{x:B,y:F}=T.toAffine();return!(T.is0()||!_t(F)||!n.eql(B,l))}catch{return!1}}var en=(()=>{let r=n=>(n=n===void 0?at(48):n,Ue(L(n,48,"seed"),It.n));return Object.freeze({keygen:re(r,We),getPublicKey:We,sign:Zn,verify:tn,Point:ct,utils:Object.freeze({randomSecretKey:r,taggedHash:Ft,lift_x:Qe,pointToBytes:Ve}),lengths:Object.freeze({secretKey:32,publicKey:32,publicKeyHasPrefix:!1,signature:64,seed:48})})})();window.__nobleSecp={schnorr:en,sha256:dt};})();
+/*! Bundled license information:
+
+@noble/curves/utils.js:
+@noble/curves/abstract/modular.js:
+@noble/curves/abstract/curve.js:
+@noble/curves/abstract/weierstrass.js:
+@noble/curves/secp256k1.js:
+  (*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) *)
+*/
+</script>
+<script>
+//---------------------------------------------------------------------
+//
+// QR Code Generator for JavaScript
+//
+// Copyright (c) 2009 Kazuhiko Arase
+//
+// URL: http://www.d-project.com/
+//
+// Licensed under the MIT license:
+//  http://www.opensource.org/licenses/mit-license.php
+//
+// The word 'QR Code' is registered trademark of
+// DENSO WAVE INCORPORATED
+//  http://www.denso-wave.com/qrcode/faqpatent-e.html
+//
+//---------------------------------------------------------------------
+
+var qrcode = function() {
+
+  //---------------------------------------------------------------------
+  // qrcode
+  //---------------------------------------------------------------------
+
+  /**
+   * qrcode
+   * @param typeNumber 1 to 40
+   * @param errorCorrectionLevel 'L','M','Q','H'
+   */
+  var qrcode = function(typeNumber, errorCorrectionLevel) {
+
+    var PAD0 = 0xEC;
+    var PAD1 = 0x11;
+
+    var _typeNumber = typeNumber;
+    var _errorCorrectionLevel = QRErrorCorrectionLevel[errorCorrectionLevel];
+    var _modules = null;
+    var _moduleCount = 0;
+    var _dataCache = null;
+    var _dataList = [];
+
+    var _this = {};
+
+    var makeImpl = function(test, maskPattern) {
+
+      _moduleCount = _typeNumber * 4 + 17;
+      _modules = function(moduleCount) {
+        var modules = new Array(moduleCount);
+        for (var row = 0; row < moduleCount; row += 1) {
+          modules[row] = new Array(moduleCount);
+          for (var col = 0; col < moduleCount; col += 1) {
+            modules[row][col] = null;
+          }
+        }
+        return modules;
+      }(_moduleCount);
+
+      setupPositionProbePattern(0, 0);
+      setupPositionProbePattern(_moduleCount - 7, 0);
+      setupPositionProbePattern(0, _moduleCount - 7);
+      setupPositionAdjustPattern();
+      setupTimingPattern();
+      setupTypeInfo(test, maskPattern);
+
+      if (_typeNumber >= 7) {
+        setupTypeNumber(test);
+      }
+
+      if (_dataCache == null) {
+        _dataCache = createData(_typeNumber, _errorCorrectionLevel, _dataList);
+      }
+
+      mapData(_dataCache, maskPattern);
+    };
+
+    var setupPositionProbePattern = function(row, col) {
+
+      for (var r = -1; r <= 7; r += 1) {
+
+        if (row + r <= -1 || _moduleCount <= row + r) continue;
+
+        for (var c = -1; c <= 7; c += 1) {
+
+          if (col + c <= -1 || _moduleCount <= col + c) continue;
+
+          if ( (0 <= r && r <= 6 && (c == 0 || c == 6) )
+              || (0 <= c && c <= 6 && (r == 0 || r == 6) )
+              || (2 <= r && r <= 4 && 2 <= c && c <= 4) ) {
+            _modules[row + r][col + c] = true;
+          } else {
+            _modules[row + r][col + c] = false;
+          }
+        }
+      }
+    };
+
+    var getBestMaskPattern = function() {
+
+      var minLostPoint = 0;
+      var pattern = 0;
+
+      for (var i = 0; i < 8; i += 1) {
+
+        makeImpl(true, i);
+
+        var lostPoint = QRUtil.getLostPoint(_this);
+
+        if (i == 0 || minLostPoint > lostPoint) {
+          minLostPoint = lostPoint;
+          pattern = i;
+        }
+      }
+
+      return pattern;
+    };
+
+    var setupTimingPattern = function() {
+
+      for (var r = 8; r < _moduleCount - 8; r += 1) {
+        if (_modules[r][6] != null) {
+          continue;
+        }
+        _modules[r][6] = (r % 2 == 0);
+      }
+
+      for (var c = 8; c < _moduleCount - 8; c += 1) {
+        if (_modules[6][c] != null) {
+          continue;
+        }
+        _modules[6][c] = (c % 2 == 0);
+      }
+    };
+
+    var setupPositionAdjustPattern = function() {
+
+      var pos = QRUtil.getPatternPosition(_typeNumber);
+
+      for (var i = 0; i < pos.length; i += 1) {
+
+        for (var j = 0; j < pos.length; j += 1) {
+
+          var row = pos[i];
+          var col = pos[j];
+
+          if (_modules[row][col] != null) {
+            continue;
+          }
+
+          for (var r = -2; r <= 2; r += 1) {
+
+            for (var c = -2; c <= 2; c += 1) {
+
+              if (r == -2 || r == 2 || c == -2 || c == 2
+                  || (r == 0 && c == 0) ) {
+                _modules[row + r][col + c] = true;
+              } else {
+                _modules[row + r][col + c] = false;
+              }
+            }
+          }
+        }
+      }
+    };
+
+    var setupTypeNumber = function(test) {
+
+      var bits = QRUtil.getBCHTypeNumber(_typeNumber);
+
+      for (var i = 0; i < 18; i += 1) {
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+        _modules[Math.floor(i / 3)][i % 3 + _moduleCount - 8 - 3] = mod;
+      }
+
+      for (var i = 0; i < 18; i += 1) {
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+        _modules[i % 3 + _moduleCount - 8 - 3][Math.floor(i / 3)] = mod;
+      }
+    };
+
+    var setupTypeInfo = function(test, maskPattern) {
+
+      var data = (_errorCorrectionLevel << 3) | maskPattern;
+      var bits = QRUtil.getBCHTypeInfo(data);
+
+      // vertical
+      for (var i = 0; i < 15; i += 1) {
+
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+
+        if (i < 6) {
+          _modules[i][8] = mod;
+        } else if (i < 8) {
+          _modules[i + 1][8] = mod;
+        } else {
+          _modules[_moduleCount - 15 + i][8] = mod;
+        }
+      }
+
+      // horizontal
+      for (var i = 0; i < 15; i += 1) {
+
+        var mod = (!test && ( (bits >> i) & 1) == 1);
+
+        if (i < 8) {
+          _modules[8][_moduleCount - i - 1] = mod;
+        } else if (i < 9) {
+          _modules[8][15 - i - 1 + 1] = mod;
+        } else {
+          _modules[8][15 - i - 1] = mod;
+        }
+      }
+
+      // fixed module
+      _modules[_moduleCount - 8][8] = (!test);
+    };
+
+    var mapData = function(data, maskPattern) {
+
+      var inc = -1;
+      var row = _moduleCount - 1;
+      var bitIndex = 7;
+      var byteIndex = 0;
+      var maskFunc = QRUtil.getMaskFunction(maskPattern);
+
+      for (var col = _moduleCount - 1; col > 0; col -= 2) {
+
+        if (col == 6) col -= 1;
+
+        while (true) {
+
+          for (var c = 0; c < 2; c += 1) {
+
+            if (_modules[row][col - c] == null) {
+
+              var dark = false;
+
+              if (byteIndex < data.length) {
+                dark = ( ( (data[byteIndex] >>> bitIndex) & 1) == 1);
+              }
+
+              var mask = maskFunc(row, col - c);
+
+              if (mask) {
+                dark = !dark;
+              }
+
+              _modules[row][col - c] = dark;
+              bitIndex -= 1;
+
+              if (bitIndex == -1) {
+                byteIndex += 1;
+                bitIndex = 7;
+              }
+            }
+          }
+
+          row += inc;
+
+          if (row < 0 || _moduleCount <= row) {
+            row -= inc;
+            inc = -inc;
+            break;
+          }
+        }
+      }
+    };
+
+    var createBytes = function(buffer, rsBlocks) {
+
+      var offset = 0;
+
+      var maxDcCount = 0;
+      var maxEcCount = 0;
+
+      var dcdata = new Array(rsBlocks.length);
+      var ecdata = new Array(rsBlocks.length);
+
+      for (var r = 0; r < rsBlocks.length; r += 1) {
+
+        var dcCount = rsBlocks[r].dataCount;
+        var ecCount = rsBlocks[r].totalCount - dcCount;
+
+        maxDcCount = Math.max(maxDcCount, dcCount);
+        maxEcCount = Math.max(maxEcCount, ecCount);
+
+        dcdata[r] = new Array(dcCount);
+
+        for (var i = 0; i < dcdata[r].length; i += 1) {
+          dcdata[r][i] = 0xff & buffer.getBuffer()[i + offset];
+        }
+        offset += dcCount;
+
+        var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
+        var rawPoly = qrPolynomial(dcdata[r], rsPoly.getLength() - 1);
+
+        var modPoly = rawPoly.mod(rsPoly);
+        ecdata[r] = new Array(rsPoly.getLength() - 1);
+        for (var i = 0; i < ecdata[r].length; i += 1) {
+          var modIndex = i + modPoly.getLength() - ecdata[r].length;
+          ecdata[r][i] = (modIndex >= 0)? modPoly.getAt(modIndex) : 0;
+        }
+      }
+
+      var totalCodeCount = 0;
+      for (var i = 0; i < rsBlocks.length; i += 1) {
+        totalCodeCount += rsBlocks[i].totalCount;
+      }
+
+      var data = new Array(totalCodeCount);
+      var index = 0;
+
+      for (var i = 0; i < maxDcCount; i += 1) {
+        for (var r = 0; r < rsBlocks.length; r += 1) {
+          if (i < dcdata[r].length) {
+            data[index] = dcdata[r][i];
+            index += 1;
+          }
+        }
+      }
+
+      for (var i = 0; i < maxEcCount; i += 1) {
+        for (var r = 0; r < rsBlocks.length; r += 1) {
+          if (i < ecdata[r].length) {
+            data[index] = ecdata[r][i];
+            index += 1;
+          }
+        }
+      }
+
+      return data;
+    };
+
+    var createData = function(typeNumber, errorCorrectionLevel, dataList) {
+
+      var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, errorCorrectionLevel);
+
+      var buffer = qrBitBuffer();
+
+      for (var i = 0; i < dataList.length; i += 1) {
+        var data = dataList[i];
+        buffer.put(data.getMode(), 4);
+        buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+        data.write(buffer);
+      }
+
+      // calc num max data.
+      var totalDataCount = 0;
+      for (var i = 0; i < rsBlocks.length; i += 1) {
+        totalDataCount += rsBlocks[i].dataCount;
+      }
+
+      if (buffer.getLengthInBits() > totalDataCount * 8) {
+        throw 'code length overflow. ('
+          + buffer.getLengthInBits()
+          + '>'
+          + totalDataCount * 8
+          + ')';
+      }
+
+      // end code
+      if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) {
+        buffer.put(0, 4);
+      }
+
+      // padding
+      while (buffer.getLengthInBits() % 8 != 0) {
+        buffer.putBit(false);
+      }
+
+      // padding
+      while (true) {
+
+        if (buffer.getLengthInBits() >= totalDataCount * 8) {
+          break;
+        }
+        buffer.put(PAD0, 8);
+
+        if (buffer.getLengthInBits() >= totalDataCount * 8) {
+          break;
+        }
+        buffer.put(PAD1, 8);
+      }
+
+      return createBytes(buffer, rsBlocks);
+    };
+
+    _this.addData = function(data, mode) {
+
+      mode = mode || 'Byte';
+
+      var newData = null;
+
+      switch(mode) {
+      case 'Numeric' :
+        newData = qrNumber(data);
+        break;
+      case 'Alphanumeric' :
+        newData = qrAlphaNum(data);
+        break;
+      case 'Byte' :
+        newData = qr8BitByte(data);
+        break;
+      case 'Kanji' :
+        newData = qrKanji(data);
+        break;
+      default :
+        throw 'mode:' + mode;
+      }
+
+      _dataList.push(newData);
+      _dataCache = null;
+    };
+
+    _this.isDark = function(row, col) {
+      if (row < 0 || _moduleCount <= row || col < 0 || _moduleCount <= col) {
+        throw row + ',' + col;
+      }
+      return _modules[row][col];
+    };
+
+    _this.getModuleCount = function() {
+      return _moduleCount;
+    };
+
+    _this.make = function() {
+      if (_typeNumber < 1) {
+        var typeNumber = 1;
+
+        for (; typeNumber < 40; typeNumber++) {
+          var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, _errorCorrectionLevel);
+          var buffer = qrBitBuffer();
+
+          for (var i = 0; i < _dataList.length; i++) {
+            var data = _dataList[i];
+            buffer.put(data.getMode(), 4);
+            buffer.put(data.getLength(), QRUtil.getLengthInBits(data.getMode(), typeNumber) );
+            data.write(buffer);
+          }
+
+          var totalDataCount = 0;
+          for (var i = 0; i < rsBlocks.length; i++) {
+            totalDataCount += rsBlocks[i].dataCount;
+          }
+
+          if (buffer.getLengthInBits() <= totalDataCount * 8) {
+            break;
+          }
+        }
+
+        _typeNumber = typeNumber;
+      }
+
+      makeImpl(false, getBestMaskPattern() );
+    };
+
+    _this.createTableTag = function(cellSize, margin) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var qrHtml = '';
+
+      qrHtml += '<table style="';
+      qrHtml += ' border-width: 0px; border-style: none;';
+      qrHtml += ' border-collapse: collapse;';
+      qrHtml += ' padding: 0px; margin: ' + margin + 'px;';
+      qrHtml += '">';
+      qrHtml += '<tbody>';
+
+      for (var r = 0; r < _this.getModuleCount(); r += 1) {
+
+        qrHtml += '<tr>';
+
+        for (var c = 0; c < _this.getModuleCount(); c += 1) {
+          qrHtml += '<td style="';
+          qrHtml += ' border-width: 0px; border-style: none;';
+          qrHtml += ' border-collapse: collapse;';
+          qrHtml += ' padding: 0px; margin: 0px;';
+          qrHtml += ' width: ' + cellSize + 'px;';
+          qrHtml += ' height: ' + cellSize + 'px;';
+          qrHtml += ' background-color: ';
+          qrHtml += _this.isDark(r, c)? '#000000' : '#ffffff';
+          qrHtml += ';';
+          qrHtml += '"/>';
+        }
+
+        qrHtml += '</tr>';
+      }
+
+      qrHtml += '</tbody>';
+      qrHtml += '</table>';
+
+      return qrHtml;
+    };
+
+    _this.createSvgTag = function(cellSize, margin, alt, title) {
+
+      var opts = {};
+      if (typeof arguments[0] == 'object') {
+        // Called by options.
+        opts = arguments[0];
+        // overwrite cellSize and margin.
+        cellSize = opts.cellSize;
+        margin = opts.margin;
+        alt = opts.alt;
+        title = opts.title;
+      }
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      // Compose alt property surrogate
+      alt = (typeof alt === 'string') ? {text: alt} : alt || {};
+      alt.text = alt.text || null;
+      alt.id = (alt.text) ? alt.id || 'qrcode-description' : null;
+
+      // Compose title property surrogate
+      title = (typeof title === 'string') ? {text: title} : title || {};
+      title.text = title.text || null;
+      title.id = (title.text) ? title.id || 'qrcode-title' : null;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var c, mc, r, mr, qrSvg='', rect;
+
+      rect = 'l' + cellSize + ',0 0,' + cellSize +
+        ' -' + cellSize + ',0 0,-' + cellSize + 'z ';
+
+      qrSvg += '<svg version="1.1" xmlns="http://www.w3.org/2000/svg"';
+      qrSvg += !opts.scalable ? ' width="' + size + 'px" height="' + size + 'px"' : '';
+      qrSvg += ' viewBox="0 0 ' + size + ' ' + size + '" ';
+      qrSvg += ' preserveAspectRatio="xMinYMin meet"';
+      qrSvg += (title.text || alt.text) ? ' role="img" aria-labelledby="' +
+          escapeXml([title.id, alt.id].join(' ').trim() ) + '"' : '';
+      qrSvg += '>';
+      qrSvg += (title.text) ? '<title id="' + escapeXml(title.id) + '">' +
+          escapeXml(title.text) + '</title>' : '';
+      qrSvg += (alt.text) ? '<description id="' + escapeXml(alt.id) + '">' +
+          escapeXml(alt.text) + '</description>' : '';
+      qrSvg += '<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>';
+      qrSvg += '<path d="';
+
+      for (r = 0; r < _this.getModuleCount(); r += 1) {
+        mr = r * cellSize + margin;
+        for (c = 0; c < _this.getModuleCount(); c += 1) {
+          if (_this.isDark(r, c) ) {
+            mc = c*cellSize+margin;
+            qrSvg += 'M' + mc + ',' + mr + rect;
+          }
+        }
+      }
+
+      qrSvg += '" stroke="transparent" fill="black"/>';
+      qrSvg += '</svg>';
+
+      return qrSvg;
+    };
+
+    _this.createDataURL = function(cellSize, margin) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      return createDataURL(size, size, function(x, y) {
+        if (min <= x && x < max && min <= y && y < max) {
+          var c = Math.floor( (x - min) / cellSize);
+          var r = Math.floor( (y - min) / cellSize);
+          return _this.isDark(r, c)? 0 : 1;
+        } else {
+          return 1;
+        }
+      } );
+    };
+
+    _this.createImgTag = function(cellSize, margin, alt) {
+
+      cellSize = cellSize || 2;
+      margin = (typeof margin == 'undefined')? cellSize * 4 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+
+      var img = '';
+      img += '<img';
+      img += '\u0020src="';
+      img += _this.createDataURL(cellSize, margin);
+      img += '"';
+      img += '\u0020width="';
+      img += size;
+      img += '"';
+      img += '\u0020height="';
+      img += size;
+      img += '"';
+      if (alt) {
+        img += '\u0020alt="';
+        img += escapeXml(alt);
+        img += '"';
+      }
+      img += '/>';
+
+      return img;
+    };
+
+    var escapeXml = function(s) {
+      var escaped = '';
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charAt(i);
+        switch(c) {
+        case '<': escaped += '&lt;'; break;
+        case '>': escaped += '&gt;'; break;
+        case '&': escaped += '&amp;'; break;
+        case '"': escaped += '&quot;'; break;
+        default : escaped += c; break;
+        }
+      }
+      return escaped;
+    };
+
+    var _createHalfASCII = function(margin) {
+      var cellSize = 1;
+      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      var y, x, r1, r2, p;
+
+      var blocks = {
+        '██': '█',
+        '█ ': '▀',
+        ' █': '▄',
+        '  ': ' '
+      };
+
+      var blocksLastLineNoMargin = {
+        '██': '▀',
+        '█ ': '▀',
+        ' █': ' ',
+        '  ': ' '
+      };
+
+      var ascii = '';
+      for (y = 0; y < size; y += 2) {
+        r1 = Math.floor((y - min) / cellSize);
+        r2 = Math.floor((y + 1 - min) / cellSize);
+        for (x = 0; x < size; x += 1) {
+          p = '█';
+
+          if (min <= x && x < max && min <= y && y < max && _this.isDark(r1, Math.floor((x - min) / cellSize))) {
+            p = ' ';
+          }
+
+          if (min <= x && x < max && min <= y+1 && y+1 < max && _this.isDark(r2, Math.floor((x - min) / cellSize))) {
+            p += ' ';
+          }
+          else {
+            p += '█';
+          }
+
+          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+          ascii += (margin < 1 && y+1 >= max) ? blocksLastLineNoMargin[p] : blocks[p];
+        }
+
+        ascii += '\n';
+      }
+
+      if (size % 2 && margin > 0) {
+        return ascii.substring(0, ascii.length - size - 1) + Array(size+1).join('▀');
+      }
+
+      return ascii.substring(0, ascii.length-1);
+    };
+
+    _this.createASCII = function(cellSize, margin) {
+      cellSize = cellSize || 1;
+
+      if (cellSize < 2) {
+        return _createHalfASCII(margin);
+      }
+
+      cellSize -= 1;
+      margin = (typeof margin == 'undefined')? cellSize * 2 : margin;
+
+      var size = _this.getModuleCount() * cellSize + margin * 2;
+      var min = margin;
+      var max = size - margin;
+
+      var y, x, r, p;
+
+      var white = Array(cellSize+1).join('██');
+      var black = Array(cellSize+1).join('  ');
+
+      var ascii = '';
+      var line = '';
+      for (y = 0; y < size; y += 1) {
+        r = Math.floor( (y - min) / cellSize);
+        line = '';
+        for (x = 0; x < size; x += 1) {
+          p = 1;
+
+          if (min <= x && x < max && min <= y && y < max && _this.isDark(r, Math.floor((x - min) / cellSize))) {
+            p = 0;
+          }
+
+          // Output 2 characters per pixel, to create full square. 1 character per pixels gives only half width of square.
+          line += p ? white : black;
+        }
+
+        for (r = 0; r < cellSize; r += 1) {
+          ascii += line + '\n';
+        }
+      }
+
+      return ascii.substring(0, ascii.length-1);
+    };
+
+    _this.renderTo2dContext = function(context, cellSize) {
+      cellSize = cellSize || 2;
+      var length = _this.getModuleCount();
+      for (var row = 0; row < length; row++) {
+        for (var col = 0; col < length; col++) {
+          context.fillStyle = _this.isDark(row, col) ? 'black' : 'white';
+          context.fillRect(row * cellSize, col * cellSize, cellSize, cellSize);
+        }
+      }
+    }
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrcode.stringToBytes
+  //---------------------------------------------------------------------
+
+  qrcode.stringToBytesFuncs = {
+    'default' : function(s) {
+      var bytes = [];
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charCodeAt(i);
+        bytes.push(c & 0xff);
+      }
+      return bytes;
+    }
+  };
+
+  qrcode.stringToBytes = qrcode.stringToBytesFuncs['default'];
+
+  //---------------------------------------------------------------------
+  // qrcode.createStringToBytes
+  //---------------------------------------------------------------------
+
+  /**
+   * @param unicodeData base64 string of byte array.
+   * [16bit Unicode],[16bit Bytes], ...
+   * @param numChars
+   */
+  qrcode.createStringToBytes = function(unicodeData, numChars) {
+
+    // create conversion map.
+
+    var unicodeMap = function() {
+
+      var bin = base64DecodeInputStream(unicodeData);
+      var read = function() {
+        var b = bin.read();
+        if (b == -1) throw 'eof';
+        return b;
+      };
+
+      var count = 0;
+      var unicodeMap = {};
+      while (true) {
+        var b0 = bin.read();
+        if (b0 == -1) break;
+        var b1 = read();
+        var b2 = read();
+        var b3 = read();
+        var k = String.fromCharCode( (b0 << 8) | b1);
+        var v = (b2 << 8) | b3;
+        unicodeMap[k] = v;
+        count += 1;
+      }
+      if (count != numChars) {
+        throw count + ' != ' + numChars;
+      }
+
+      return unicodeMap;
+    }();
+
+    var unknownChar = '?'.charCodeAt(0);
+
+    return function(s) {
+      var bytes = [];
+      for (var i = 0; i < s.length; i += 1) {
+        var c = s.charCodeAt(i);
+        if (c < 128) {
+          bytes.push(c);
+        } else {
+          var b = unicodeMap[s.charAt(i)];
+          if (typeof b == 'number') {
+            if ( (b & 0xff) == b) {
+              // 1byte
+              bytes.push(b);
+            } else {
+              // 2bytes
+              bytes.push(b >>> 8);
+              bytes.push(b & 0xff);
+            }
+          } else {
+            bytes.push(unknownChar);
+          }
+        }
+      }
+      return bytes;
+    };
+  };
+
+  //---------------------------------------------------------------------
+  // QRMode
+  //---------------------------------------------------------------------
+
+  var QRMode = {
+    MODE_NUMBER :    1 << 0,
+    MODE_ALPHA_NUM : 1 << 1,
+    MODE_8BIT_BYTE : 1 << 2,
+    MODE_KANJI :     1 << 3
+  };
+
+  //---------------------------------------------------------------------
+  // QRErrorCorrectionLevel
+  //---------------------------------------------------------------------
+
+  var QRErrorCorrectionLevel = {
+    L : 1,
+    M : 0,
+    Q : 3,
+    H : 2
+  };
+
+  //---------------------------------------------------------------------
+  // QRMaskPattern
+  //---------------------------------------------------------------------
+
+  var QRMaskPattern = {
+    PATTERN000 : 0,
+    PATTERN001 : 1,
+    PATTERN010 : 2,
+    PATTERN011 : 3,
+    PATTERN100 : 4,
+    PATTERN101 : 5,
+    PATTERN110 : 6,
+    PATTERN111 : 7
+  };
+
+  //---------------------------------------------------------------------
+  // QRUtil
+  //---------------------------------------------------------------------
+
+  var QRUtil = function() {
+
+    var PATTERN_POSITION_TABLE = [
+      [],
+      [6, 18],
+      [6, 22],
+      [6, 26],
+      [6, 30],
+      [6, 34],
+      [6, 22, 38],
+      [6, 24, 42],
+      [6, 26, 46],
+      [6, 28, 50],
+      [6, 30, 54],
+      [6, 32, 58],
+      [6, 34, 62],
+      [6, 26, 46, 66],
+      [6, 26, 48, 70],
+      [6, 26, 50, 74],
+      [6, 30, 54, 78],
+      [6, 30, 56, 82],
+      [6, 30, 58, 86],
+      [6, 34, 62, 90],
+      [6, 28, 50, 72, 94],
+      [6, 26, 50, 74, 98],
+      [6, 30, 54, 78, 102],
+      [6, 28, 54, 80, 106],
+      [6, 32, 58, 84, 110],
+      [6, 30, 58, 86, 114],
+      [6, 34, 62, 90, 118],
+      [6, 26, 50, 74, 98, 122],
+      [6, 30, 54, 78, 102, 126],
+      [6, 26, 52, 78, 104, 130],
+      [6, 30, 56, 82, 108, 134],
+      [6, 34, 60, 86, 112, 138],
+      [6, 30, 58, 86, 114, 142],
+      [6, 34, 62, 90, 118, 146],
+      [6, 30, 54, 78, 102, 126, 150],
+      [6, 24, 50, 76, 102, 128, 154],
+      [6, 28, 54, 80, 106, 132, 158],
+      [6, 32, 58, 84, 110, 136, 162],
+      [6, 26, 54, 82, 110, 138, 166],
+      [6, 30, 58, 86, 114, 142, 170]
+    ];
+    var G15 = (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0);
+    var G18 = (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0);
+    var G15_MASK = (1 << 14) | (1 << 12) | (1 << 10) | (1 << 4) | (1 << 1);
+
+    var _this = {};
+
+    var getBCHDigit = function(data) {
+      var digit = 0;
+      while (data != 0) {
+        digit += 1;
+        data >>>= 1;
+      }
+      return digit;
+    };
+
+    _this.getBCHTypeInfo = function(data) {
+      var d = data << 10;
+      while (getBCHDigit(d) - getBCHDigit(G15) >= 0) {
+        d ^= (G15 << (getBCHDigit(d) - getBCHDigit(G15) ) );
+      }
+      return ( (data << 10) | d) ^ G15_MASK;
+    };
+
+    _this.getBCHTypeNumber = function(data) {
+      var d = data << 12;
+      while (getBCHDigit(d) - getBCHDigit(G18) >= 0) {
+        d ^= (G18 << (getBCHDigit(d) - getBCHDigit(G18) ) );
+      }
+      return (data << 12) | d;
+    };
+
+    _this.getPatternPosition = function(typeNumber) {
+      return PATTERN_POSITION_TABLE[typeNumber - 1];
+    };
+
+    _this.getMaskFunction = function(maskPattern) {
+
+      switch (maskPattern) {
+
+      case QRMaskPattern.PATTERN000 :
+        return function(i, j) { return (i + j) % 2 == 0; };
+      case QRMaskPattern.PATTERN001 :
+        return function(i, j) { return i % 2 == 0; };
+      case QRMaskPattern.PATTERN010 :
+        return function(i, j) { return j % 3 == 0; };
+      case QRMaskPattern.PATTERN011 :
+        return function(i, j) { return (i + j) % 3 == 0; };
+      case QRMaskPattern.PATTERN100 :
+        return function(i, j) { return (Math.floor(i / 2) + Math.floor(j / 3) ) % 2 == 0; };
+      case QRMaskPattern.PATTERN101 :
+        return function(i, j) { return (i * j) % 2 + (i * j) % 3 == 0; };
+      case QRMaskPattern.PATTERN110 :
+        return function(i, j) { return ( (i * j) % 2 + (i * j) % 3) % 2 == 0; };
+      case QRMaskPattern.PATTERN111 :
+        return function(i, j) { return ( (i * j) % 3 + (i + j) % 2) % 2 == 0; };
+
+      default :
+        throw 'bad maskPattern:' + maskPattern;
+      }
+    };
+
+    _this.getErrorCorrectPolynomial = function(errorCorrectLength) {
+      var a = qrPolynomial([1], 0);
+      for (var i = 0; i < errorCorrectLength; i += 1) {
+        a = a.multiply(qrPolynomial([1, QRMath.gexp(i)], 0) );
+      }
+      return a;
+    };
+
+    _this.getLengthInBits = function(mode, type) {
+
+      if (1 <= type && type < 10) {
+
+        // 1 - 9
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 10;
+        case QRMode.MODE_ALPHA_NUM : return 9;
+        case QRMode.MODE_8BIT_BYTE : return 8;
+        case QRMode.MODE_KANJI     : return 8;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else if (type < 27) {
+
+        // 10 - 26
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 12;
+        case QRMode.MODE_ALPHA_NUM : return 11;
+        case QRMode.MODE_8BIT_BYTE : return 16;
+        case QRMode.MODE_KANJI     : return 10;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else if (type < 41) {
+
+        // 27 - 40
+
+        switch(mode) {
+        case QRMode.MODE_NUMBER    : return 14;
+        case QRMode.MODE_ALPHA_NUM : return 13;
+        case QRMode.MODE_8BIT_BYTE : return 16;
+        case QRMode.MODE_KANJI     : return 12;
+        default :
+          throw 'mode:' + mode;
+        }
+
+      } else {
+        throw 'type:' + type;
+      }
+    };
+
+    _this.getLostPoint = function(qrcode) {
+
+      var moduleCount = qrcode.getModuleCount();
+
+      var lostPoint = 0;
+
+      // LEVEL1
+
+      for (var row = 0; row < moduleCount; row += 1) {
+        for (var col = 0; col < moduleCount; col += 1) {
+
+          var sameCount = 0;
+          var dark = qrcode.isDark(row, col);
+
+          for (var r = -1; r <= 1; r += 1) {
+
+            if (row + r < 0 || moduleCount <= row + r) {
+              continue;
+            }
+
+            for (var c = -1; c <= 1; c += 1) {
+
+              if (col + c < 0 || moduleCount <= col + c) {
+                continue;
+              }
+
+              if (r == 0 && c == 0) {
+                continue;
+              }
+
+              if (dark == qrcode.isDark(row + r, col + c) ) {
+                sameCount += 1;
+              }
+            }
+          }
+
+          if (sameCount > 5) {
+            lostPoint += (3 + sameCount - 5);
+          }
+        }
+      };
+
+      // LEVEL2
+
+      for (var row = 0; row < moduleCount - 1; row += 1) {
+        for (var col = 0; col < moduleCount - 1; col += 1) {
+          var count = 0;
+          if (qrcode.isDark(row, col) ) count += 1;
+          if (qrcode.isDark(row + 1, col) ) count += 1;
+          if (qrcode.isDark(row, col + 1) ) count += 1;
+          if (qrcode.isDark(row + 1, col + 1) ) count += 1;
+          if (count == 0 || count == 4) {
+            lostPoint += 3;
+          }
+        }
+      }
+
+      // LEVEL3
+
+      for (var row = 0; row < moduleCount; row += 1) {
+        for (var col = 0; col < moduleCount - 6; col += 1) {
+          if (qrcode.isDark(row, col)
+              && !qrcode.isDark(row, col + 1)
+              &&  qrcode.isDark(row, col + 2)
+              &&  qrcode.isDark(row, col + 3)
+              &&  qrcode.isDark(row, col + 4)
+              && !qrcode.isDark(row, col + 5)
+              &&  qrcode.isDark(row, col + 6) ) {
+            lostPoint += 40;
+          }
+        }
+      }
+
+      for (var col = 0; col < moduleCount; col += 1) {
+        for (var row = 0; row < moduleCount - 6; row += 1) {
+          if (qrcode.isDark(row, col)
+              && !qrcode.isDark(row + 1, col)
+              &&  qrcode.isDark(row + 2, col)
+              &&  qrcode.isDark(row + 3, col)
+              &&  qrcode.isDark(row + 4, col)
+              && !qrcode.isDark(row + 5, col)
+              &&  qrcode.isDark(row + 6, col) ) {
+            lostPoint += 40;
+          }
+        }
+      }
+
+      // LEVEL4
+
+      var darkCount = 0;
+
+      for (var col = 0; col < moduleCount; col += 1) {
+        for (var row = 0; row < moduleCount; row += 1) {
+          if (qrcode.isDark(row, col) ) {
+            darkCount += 1;
+          }
+        }
+      }
+
+      var ratio = Math.abs(100 * darkCount / moduleCount / moduleCount - 50) / 5;
+      lostPoint += ratio * 10;
+
+      return lostPoint;
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // QRMath
+  //---------------------------------------------------------------------
+
+  var QRMath = function() {
+
+    var EXP_TABLE = new Array(256);
+    var LOG_TABLE = new Array(256);
+
+    // initialize tables
+    for (var i = 0; i < 8; i += 1) {
+      EXP_TABLE[i] = 1 << i;
+    }
+    for (var i = 8; i < 256; i += 1) {
+      EXP_TABLE[i] = EXP_TABLE[i - 4]
+        ^ EXP_TABLE[i - 5]
+        ^ EXP_TABLE[i - 6]
+        ^ EXP_TABLE[i - 8];
+    }
+    for (var i = 0; i < 255; i += 1) {
+      LOG_TABLE[EXP_TABLE[i] ] = i;
+    }
+
+    var _this = {};
+
+    _this.glog = function(n) {
+
+      if (n < 1) {
+        throw 'glog(' + n + ')';
+      }
+
+      return LOG_TABLE[n];
+    };
+
+    _this.gexp = function(n) {
+
+      while (n < 0) {
+        n += 255;
+      }
+
+      while (n >= 256) {
+        n -= 255;
+      }
+
+      return EXP_TABLE[n];
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // qrPolynomial
+  //---------------------------------------------------------------------
+
+  function qrPolynomial(num, shift) {
+
+    if (typeof num.length == 'undefined') {
+      throw num.length + '/' + shift;
+    }
+
+    var _num = function() {
+      var offset = 0;
+      while (offset < num.length && num[offset] == 0) {
+        offset += 1;
+      }
+      var _num = new Array(num.length - offset + shift);
+      for (var i = 0; i < num.length - offset; i += 1) {
+        _num[i] = num[i + offset];
+      }
+      return _num;
+    }();
+
+    var _this = {};
+
+    _this.getAt = function(index) {
+      return _num[index];
+    };
+
+    _this.getLength = function() {
+      return _num.length;
+    };
+
+    _this.multiply = function(e) {
+
+      var num = new Array(_this.getLength() + e.getLength() - 1);
+
+      for (var i = 0; i < _this.getLength(); i += 1) {
+        for (var j = 0; j < e.getLength(); j += 1) {
+          num[i + j] ^= QRMath.gexp(QRMath.glog(_this.getAt(i) ) + QRMath.glog(e.getAt(j) ) );
+        }
+      }
+
+      return qrPolynomial(num, 0);
+    };
+
+    _this.mod = function(e) {
+
+      if (_this.getLength() - e.getLength() < 0) {
+        return _this;
+      }
+
+      var ratio = QRMath.glog(_this.getAt(0) ) - QRMath.glog(e.getAt(0) );
+
+      var num = new Array(_this.getLength() );
+      for (var i = 0; i < _this.getLength(); i += 1) {
+        num[i] = _this.getAt(i);
+      }
+
+      for (var i = 0; i < e.getLength(); i += 1) {
+        num[i] ^= QRMath.gexp(QRMath.glog(e.getAt(i) ) + ratio);
+      }
+
+      // recursive call
+      return qrPolynomial(num, 0).mod(e);
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // QRRSBlock
+  //---------------------------------------------------------------------
+
+  var QRRSBlock = function() {
+
+    var RS_BLOCK_TABLE = [
+
+      // L
+      // M
+      // Q
+      // H
+
+      // 1
+      [1, 26, 19],
+      [1, 26, 16],
+      [1, 26, 13],
+      [1, 26, 9],
+
+      // 2
+      [1, 44, 34],
+      [1, 44, 28],
+      [1, 44, 22],
+      [1, 44, 16],
+
+      // 3
+      [1, 70, 55],
+      [1, 70, 44],
+      [2, 35, 17],
+      [2, 35, 13],
+
+      // 4
+      [1, 100, 80],
+      [2, 50, 32],
+      [2, 50, 24],
+      [4, 25, 9],
+
+      // 5
+      [1, 134, 108],
+      [2, 67, 43],
+      [2, 33, 15, 2, 34, 16],
+      [2, 33, 11, 2, 34, 12],
+
+      // 6
+      [2, 86, 68],
+      [4, 43, 27],
+      [4, 43, 19],
+      [4, 43, 15],
+
+      // 7
+      [2, 98, 78],
+      [4, 49, 31],
+      [2, 32, 14, 4, 33, 15],
+      [4, 39, 13, 1, 40, 14],
+
+      // 8
+      [2, 121, 97],
+      [2, 60, 38, 2, 61, 39],
+      [4, 40, 18, 2, 41, 19],
+      [4, 40, 14, 2, 41, 15],
+
+      // 9
+      [2, 146, 116],
+      [3, 58, 36, 2, 59, 37],
+      [4, 36, 16, 4, 37, 17],
+      [4, 36, 12, 4, 37, 13],
+
+      // 10
+      [2, 86, 68, 2, 87, 69],
+      [4, 69, 43, 1, 70, 44],
+      [6, 43, 19, 2, 44, 20],
+      [6, 43, 15, 2, 44, 16],
+
+      // 11
+      [4, 101, 81],
+      [1, 80, 50, 4, 81, 51],
+      [4, 50, 22, 4, 51, 23],
+      [3, 36, 12, 8, 37, 13],
+
+      // 12
+      [2, 116, 92, 2, 117, 93],
+      [6, 58, 36, 2, 59, 37],
+      [4, 46, 20, 6, 47, 21],
+      [7, 42, 14, 4, 43, 15],
+
+      // 13
+      [4, 133, 107],
+      [8, 59, 37, 1, 60, 38],
+      [8, 44, 20, 4, 45, 21],
+      [12, 33, 11, 4, 34, 12],
+
+      // 14
+      [3, 145, 115, 1, 146, 116],
+      [4, 64, 40, 5, 65, 41],
+      [11, 36, 16, 5, 37, 17],
+      [11, 36, 12, 5, 37, 13],
+
+      // 15
+      [5, 109, 87, 1, 110, 88],
+      [5, 65, 41, 5, 66, 42],
+      [5, 54, 24, 7, 55, 25],
+      [11, 36, 12, 7, 37, 13],
+
+      // 16
+      [5, 122, 98, 1, 123, 99],
+      [7, 73, 45, 3, 74, 46],
+      [15, 43, 19, 2, 44, 20],
+      [3, 45, 15, 13, 46, 16],
+
+      // 17
+      [1, 135, 107, 5, 136, 108],
+      [10, 74, 46, 1, 75, 47],
+      [1, 50, 22, 15, 51, 23],
+      [2, 42, 14, 17, 43, 15],
+
+      // 18
+      [5, 150, 120, 1, 151, 121],
+      [9, 69, 43, 4, 70, 44],
+      [17, 50, 22, 1, 51, 23],
+      [2, 42, 14, 19, 43, 15],
+
+      // 19
+      [3, 141, 113, 4, 142, 114],
+      [3, 70, 44, 11, 71, 45],
+      [17, 47, 21, 4, 48, 22],
+      [9, 39, 13, 16, 40, 14],
+
+      // 20
+      [3, 135, 107, 5, 136, 108],
+      [3, 67, 41, 13, 68, 42],
+      [15, 54, 24, 5, 55, 25],
+      [15, 43, 15, 10, 44, 16],
+
+      // 21
+      [4, 144, 116, 4, 145, 117],
+      [17, 68, 42],
+      [17, 50, 22, 6, 51, 23],
+      [19, 46, 16, 6, 47, 17],
+
+      // 22
+      [2, 139, 111, 7, 140, 112],
+      [17, 74, 46],
+      [7, 54, 24, 16, 55, 25],
+      [34, 37, 13],
+
+      // 23
+      [4, 151, 121, 5, 152, 122],
+      [4, 75, 47, 14, 76, 48],
+      [11, 54, 24, 14, 55, 25],
+      [16, 45, 15, 14, 46, 16],
+
+      // 24
+      [6, 147, 117, 4, 148, 118],
+      [6, 73, 45, 14, 74, 46],
+      [11, 54, 24, 16, 55, 25],
+      [30, 46, 16, 2, 47, 17],
+
+      // 25
+      [8, 132, 106, 4, 133, 107],
+      [8, 75, 47, 13, 76, 48],
+      [7, 54, 24, 22, 55, 25],
+      [22, 45, 15, 13, 46, 16],
+
+      // 26
+      [10, 142, 114, 2, 143, 115],
+      [19, 74, 46, 4, 75, 47],
+      [28, 50, 22, 6, 51, 23],
+      [33, 46, 16, 4, 47, 17],
+
+      // 27
+      [8, 152, 122, 4, 153, 123],
+      [22, 73, 45, 3, 74, 46],
+      [8, 53, 23, 26, 54, 24],
+      [12, 45, 15, 28, 46, 16],
+
+      // 28
+      [3, 147, 117, 10, 148, 118],
+      [3, 73, 45, 23, 74, 46],
+      [4, 54, 24, 31, 55, 25],
+      [11, 45, 15, 31, 46, 16],
+
+      // 29
+      [7, 146, 116, 7, 147, 117],
+      [21, 73, 45, 7, 74, 46],
+      [1, 53, 23, 37, 54, 24],
+      [19, 45, 15, 26, 46, 16],
+
+      // 30
+      [5, 145, 115, 10, 146, 116],
+      [19, 75, 47, 10, 76, 48],
+      [15, 54, 24, 25, 55, 25],
+      [23, 45, 15, 25, 46, 16],
+
+      // 31
+      [13, 145, 115, 3, 146, 116],
+      [2, 74, 46, 29, 75, 47],
+      [42, 54, 24, 1, 55, 25],
+      [23, 45, 15, 28, 46, 16],
+
+      // 32
+      [17, 145, 115],
+      [10, 74, 46, 23, 75, 47],
+      [10, 54, 24, 35, 55, 25],
+      [19, 45, 15, 35, 46, 16],
+
+      // 33
+      [17, 145, 115, 1, 146, 116],
+      [14, 74, 46, 21, 75, 47],
+      [29, 54, 24, 19, 55, 25],
+      [11, 45, 15, 46, 46, 16],
+
+      // 34
+      [13, 145, 115, 6, 146, 116],
+      [14, 74, 46, 23, 75, 47],
+      [44, 54, 24, 7, 55, 25],
+      [59, 46, 16, 1, 47, 17],
+
+      // 35
+      [12, 151, 121, 7, 152, 122],
+      [12, 75, 47, 26, 76, 48],
+      [39, 54, 24, 14, 55, 25],
+      [22, 45, 15, 41, 46, 16],
+
+      // 36
+      [6, 151, 121, 14, 152, 122],
+      [6, 75, 47, 34, 76, 48],
+      [46, 54, 24, 10, 55, 25],
+      [2, 45, 15, 64, 46, 16],
+
+      // 37
+      [17, 152, 122, 4, 153, 123],
+      [29, 74, 46, 14, 75, 47],
+      [49, 54, 24, 10, 55, 25],
+      [24, 45, 15, 46, 46, 16],
+
+      // 38
+      [4, 152, 122, 18, 153, 123],
+      [13, 74, 46, 32, 75, 47],
+      [48, 54, 24, 14, 55, 25],
+      [42, 45, 15, 32, 46, 16],
+
+      // 39
+      [20, 147, 117, 4, 148, 118],
+      [40, 75, 47, 7, 76, 48],
+      [43, 54, 24, 22, 55, 25],
+      [10, 45, 15, 67, 46, 16],
+
+      // 40
+      [19, 148, 118, 6, 149, 119],
+      [18, 75, 47, 31, 76, 48],
+      [34, 54, 24, 34, 55, 25],
+      [20, 45, 15, 61, 46, 16]
+    ];
+
+    var qrRSBlock = function(totalCount, dataCount) {
+      var _this = {};
+      _this.totalCount = totalCount;
+      _this.dataCount = dataCount;
+      return _this;
+    };
+
+    var _this = {};
+
+    var getRsBlockTable = function(typeNumber, errorCorrectionLevel) {
+
+      switch(errorCorrectionLevel) {
+      case QRErrorCorrectionLevel.L :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 0];
+      case QRErrorCorrectionLevel.M :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 1];
+      case QRErrorCorrectionLevel.Q :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 2];
+      case QRErrorCorrectionLevel.H :
+        return RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 3];
+      default :
+        return undefined;
+      }
+    };
+
+    _this.getRSBlocks = function(typeNumber, errorCorrectionLevel) {
+
+      var rsBlock = getRsBlockTable(typeNumber, errorCorrectionLevel);
+
+      if (typeof rsBlock == 'undefined') {
+        throw 'bad rs block @ typeNumber:' + typeNumber +
+            '/errorCorrectionLevel:' + errorCorrectionLevel;
+      }
+
+      var length = rsBlock.length / 3;
+
+      var list = [];
+
+      for (var i = 0; i < length; i += 1) {
+
+        var count = rsBlock[i * 3 + 0];
+        var totalCount = rsBlock[i * 3 + 1];
+        var dataCount = rsBlock[i * 3 + 2];
+
+        for (var j = 0; j < count; j += 1) {
+          list.push(qrRSBlock(totalCount, dataCount) );
+        }
+      }
+
+      return list;
+    };
+
+    return _this;
+  }();
+
+  //---------------------------------------------------------------------
+  // qrBitBuffer
+  //---------------------------------------------------------------------
+
+  var qrBitBuffer = function() {
+
+    var _buffer = [];
+    var _length = 0;
+
+    var _this = {};
+
+    _this.getBuffer = function() {
+      return _buffer;
+    };
+
+    _this.getAt = function(index) {
+      var bufIndex = Math.floor(index / 8);
+      return ( (_buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
+    };
+
+    _this.put = function(num, length) {
+      for (var i = 0; i < length; i += 1) {
+        _this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
+      }
+    };
+
+    _this.getLengthInBits = function() {
+      return _length;
+    };
+
+    _this.putBit = function(bit) {
+
+      var bufIndex = Math.floor(_length / 8);
+      if (_buffer.length <= bufIndex) {
+        _buffer.push(0);
+      }
+
+      if (bit) {
+        _buffer[bufIndex] |= (0x80 >>> (_length % 8) );
+      }
+
+      _length += 1;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrNumber
+  //---------------------------------------------------------------------
+
+  var qrNumber = function(data) {
+
+    var _mode = QRMode.MODE_NUMBER;
+    var _data = data;
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _data.length;
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _data;
+
+      var i = 0;
+
+      while (i + 2 < data.length) {
+        buffer.put(strToNum(data.substring(i, i + 3) ), 10);
+        i += 3;
+      }
+
+      if (i < data.length) {
+        if (data.length - i == 1) {
+          buffer.put(strToNum(data.substring(i, i + 1) ), 4);
+        } else if (data.length - i == 2) {
+          buffer.put(strToNum(data.substring(i, i + 2) ), 7);
+        }
+      }
+    };
+
+    var strToNum = function(s) {
+      var num = 0;
+      for (var i = 0; i < s.length; i += 1) {
+        num = num * 10 + chatToNum(s.charAt(i) );
+      }
+      return num;
+    };
+
+    var chatToNum = function(c) {
+      if ('0' <= c && c <= '9') {
+        return c.charCodeAt(0) - '0'.charCodeAt(0);
+      }
+      throw 'illegal char :' + c;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrAlphaNum
+  //---------------------------------------------------------------------
+
+  var qrAlphaNum = function(data) {
+
+    var _mode = QRMode.MODE_ALPHA_NUM;
+    var _data = data;
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _data.length;
+    };
+
+    _this.write = function(buffer) {
+
+      var s = _data;
+
+      var i = 0;
+
+      while (i + 1 < s.length) {
+        buffer.put(
+          getCode(s.charAt(i) ) * 45 +
+          getCode(s.charAt(i + 1) ), 11);
+        i += 2;
+      }
+
+      if (i < s.length) {
+        buffer.put(getCode(s.charAt(i) ), 6);
+      }
+    };
+
+    var getCode = function(c) {
+
+      if ('0' <= c && c <= '9') {
+        return c.charCodeAt(0) - '0'.charCodeAt(0);
+      } else if ('A' <= c && c <= 'Z') {
+        return c.charCodeAt(0) - 'A'.charCodeAt(0) + 10;
+      } else {
+        switch (c) {
+        case ' ' : return 36;
+        case '$' : return 37;
+        case '%' : return 38;
+        case '*' : return 39;
+        case '+' : return 40;
+        case '-' : return 41;
+        case '.' : return 42;
+        case '/' : return 43;
+        case ':' : return 44;
+        default :
+          throw 'illegal char :' + c;
+        }
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qr8BitByte
+  //---------------------------------------------------------------------
+
+  var qr8BitByte = function(data) {
+
+    var _mode = QRMode.MODE_8BIT_BYTE;
+    var _data = data;
+    var _bytes = qrcode.stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _bytes.length;
+    };
+
+    _this.write = function(buffer) {
+      for (var i = 0; i < _bytes.length; i += 1) {
+        buffer.put(_bytes[i], 8);
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrKanji
+  //---------------------------------------------------------------------
+
+  var qrKanji = function(data) {
+
+    var _mode = QRMode.MODE_KANJI;
+    var _data = data;
+
+    var stringToBytes = qrcode.stringToBytesFuncs['SJIS'];
+    if (!stringToBytes) {
+      throw 'sjis not supported.';
+    }
+    !function(c, code) {
+      // self test for sjis support.
+      var test = stringToBytes(c);
+      if (test.length != 2 || ( (test[0] << 8) | test[1]) != code) {
+        throw 'sjis not supported.';
+      }
+    }('\u53cb', 0x9746);
+
+    var _bytes = stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return ~~(_bytes.length / 2);
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _bytes;
+
+      var i = 0;
+
+      while (i + 1 < data.length) {
+
+        var c = ( (0xff & data[i]) << 8) | (0xff & data[i + 1]);
+
+        if (0x8140 <= c && c <= 0x9FFC) {
+          c -= 0x8140;
+        } else if (0xE040 <= c && c <= 0xEBBF) {
+          c -= 0xC140;
+        } else {
+          throw 'illegal char at ' + (i + 1) + '/' + c;
+        }
+
+        c = ( (c >>> 8) & 0xff) * 0xC0 + (c & 0xff);
+
+        buffer.put(c, 13);
+
+        i += 2;
+      }
+
+      if (i < data.length) {
+        throw 'illegal char at ' + (i + 1);
+      }
+    };
+
+    return _this;
+  };
+
+  //=====================================================================
+  // GIF Support etc.
+  //
+
+  //---------------------------------------------------------------------
+  // byteArrayOutputStream
+  //---------------------------------------------------------------------
+
+  var byteArrayOutputStream = function() {
+
+    var _bytes = [];
+
+    var _this = {};
+
+    _this.writeByte = function(b) {
+      _bytes.push(b & 0xff);
+    };
+
+    _this.writeShort = function(i) {
+      _this.writeByte(i);
+      _this.writeByte(i >>> 8);
+    };
+
+    _this.writeBytes = function(b, off, len) {
+      off = off || 0;
+      len = len || b.length;
+      for (var i = 0; i < len; i += 1) {
+        _this.writeByte(b[i + off]);
+      }
+    };
+
+    _this.writeString = function(s) {
+      for (var i = 0; i < s.length; i += 1) {
+        _this.writeByte(s.charCodeAt(i) );
+      }
+    };
+
+    _this.toByteArray = function() {
+      return _bytes;
+    };
+
+    _this.toString = function() {
+      var s = '';
+      s += '[';
+      for (var i = 0; i < _bytes.length; i += 1) {
+        if (i > 0) {
+          s += ',';
+        }
+        s += _bytes[i];
+      }
+      s += ']';
+      return s;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64EncodeOutputStream
+  //---------------------------------------------------------------------
+
+  var base64EncodeOutputStream = function() {
+
+    var _buffer = 0;
+    var _buflen = 0;
+    var _length = 0;
+    var _base64 = '';
+
+    var _this = {};
+
+    var writeEncoded = function(b) {
+      _base64 += String.fromCharCode(encode(b & 0x3f) );
+    };
+
+    var encode = function(n) {
+      if (n < 0) {
+        // error.
+      } else if (n < 26) {
+        return 0x41 + n;
+      } else if (n < 52) {
+        return 0x61 + (n - 26);
+      } else if (n < 62) {
+        return 0x30 + (n - 52);
+      } else if (n == 62) {
+        return 0x2b;
+      } else if (n == 63) {
+        return 0x2f;
+      }
+      throw 'n:' + n;
+    };
+
+    _this.writeByte = function(n) {
+
+      _buffer = (_buffer << 8) | (n & 0xff);
+      _buflen += 8;
+      _length += 1;
+
+      while (_buflen >= 6) {
+        writeEncoded(_buffer >>> (_buflen - 6) );
+        _buflen -= 6;
+      }
+    };
+
+    _this.flush = function() {
+
+      if (_buflen > 0) {
+        writeEncoded(_buffer << (6 - _buflen) );
+        _buffer = 0;
+        _buflen = 0;
+      }
+
+      if (_length % 3 != 0) {
+        // padding
+        var padlen = 3 - _length % 3;
+        for (var i = 0; i < padlen; i += 1) {
+          _base64 += '=';
+        }
+      }
+    };
+
+    _this.toString = function() {
+      return _base64;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64DecodeInputStream
+  //---------------------------------------------------------------------
+
+  var base64DecodeInputStream = function(str) {
+
+    var _str = str;
+    var _pos = 0;
+    var _buffer = 0;
+    var _buflen = 0;
+
+    var _this = {};
+
+    _this.read = function() {
+
+      while (_buflen < 8) {
+
+        if (_pos >= _str.length) {
+          if (_buflen == 0) {
+            return -1;
+          }
+          throw 'unexpected end of file./' + _buflen;
+        }
+
+        var c = _str.charAt(_pos);
+        _pos += 1;
+
+        if (c == '=') {
+          _buflen = 0;
+          return -1;
+        } else if (c.match(/^\s$/) ) {
+          // ignore if whitespace.
+          continue;
+        }
+
+        _buffer = (_buffer << 6) | decode(c.charCodeAt(0) );
+        _buflen += 6;
+      }
+
+      var n = (_buffer >>> (_buflen - 8) ) & 0xff;
+      _buflen -= 8;
+      return n;
+    };
+
+    var decode = function(c) {
+      if (0x41 <= c && c <= 0x5a) {
+        return c - 0x41;
+      } else if (0x61 <= c && c <= 0x7a) {
+        return c - 0x61 + 26;
+      } else if (0x30 <= c && c <= 0x39) {
+        return c - 0x30 + 52;
+      } else if (c == 0x2b) {
+        return 62;
+      } else if (c == 0x2f) {
+        return 63;
+      } else {
+        throw 'c:' + c;
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // gifImage (B/W)
+  //---------------------------------------------------------------------
+
+  var gifImage = function(width, height) {
+
+    var _width = width;
+    var _height = height;
+    var _data = new Array(width * height);
+
+    var _this = {};
+
+    _this.setPixel = function(x, y, pixel) {
+      _data[y * _width + x] = pixel;
+    };
+
+    _this.write = function(out) {
+
+      //---------------------------------
+      // GIF Signature
+
+      out.writeString('GIF87a');
+
+      //---------------------------------
+      // Screen Descriptor
+
+      out.writeShort(_width);
+      out.writeShort(_height);
+
+      out.writeByte(0x80); // 2bit
+      out.writeByte(0);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Global Color Map
+
+      // black
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+
+      // white
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+
+      //---------------------------------
+      // Image Descriptor
+
+      out.writeString(',');
+      out.writeShort(0);
+      out.writeShort(0);
+      out.writeShort(_width);
+      out.writeShort(_height);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Local Color Map
+
+      //---------------------------------
+      // Raster Data
+
+      var lzwMinCodeSize = 2;
+      var raster = getLZWRaster(lzwMinCodeSize);
+
+      out.writeByte(lzwMinCodeSize);
+
+      var offset = 0;
+
+      while (raster.length - offset > 255) {
+        out.writeByte(255);
+        out.writeBytes(raster, offset, 255);
+        offset += 255;
+      }
+
+      out.writeByte(raster.length - offset);
+      out.writeBytes(raster, offset, raster.length - offset);
+      out.writeByte(0x00);
+
+      //---------------------------------
+      // GIF Terminator
+      out.writeString(';');
+    };
+
+    var bitOutputStream = function(out) {
+
+      var _out = out;
+      var _bitLength = 0;
+      var _bitBuffer = 0;
+
+      var _this = {};
+
+      _this.write = function(data, length) {
+
+        if ( (data >>> length) != 0) {
+          throw 'length over';
+        }
+
+        while (_bitLength + length >= 8) {
+          _out.writeByte(0xff & ( (data << _bitLength) | _bitBuffer) );
+          length -= (8 - _bitLength);
+          data >>>= (8 - _bitLength);
+          _bitBuffer = 0;
+          _bitLength = 0;
+        }
+
+        _bitBuffer = (data << _bitLength) | _bitBuffer;
+        _bitLength = _bitLength + length;
+      };
+
+      _this.flush = function() {
+        if (_bitLength > 0) {
+          _out.writeByte(_bitBuffer);
+        }
+      };
+
+      return _this;
+    };
+
+    var getLZWRaster = function(lzwMinCodeSize) {
+
+      var clearCode = 1 << lzwMinCodeSize;
+      var endCode = (1 << lzwMinCodeSize) + 1;
+      var bitLength = lzwMinCodeSize + 1;
+
+      // Setup LZWTable
+      var table = lzwTable();
+
+      for (var i = 0; i < clearCode; i += 1) {
+        table.add(String.fromCharCode(i) );
+      }
+      table.add(String.fromCharCode(clearCode) );
+      table.add(String.fromCharCode(endCode) );
+
+      var byteOut = byteArrayOutputStream();
+      var bitOut = bitOutputStream(byteOut);
+
+      // clear code
+      bitOut.write(clearCode, bitLength);
+
+      var dataIndex = 0;
+
+      var s = String.fromCharCode(_data[dataIndex]);
+      dataIndex += 1;
+
+      while (dataIndex < _data.length) {
+
+        var c = String.fromCharCode(_data[dataIndex]);
+        dataIndex += 1;
+
+        if (table.contains(s + c) ) {
+
+          s = s + c;
+
+        } else {
+
+          bitOut.write(table.indexOf(s), bitLength);
+
+          if (table.size() < 0xfff) {
+
+            if (table.size() == (1 << bitLength) ) {
+              bitLength += 1;
+            }
+
+            table.add(s + c);
+          }
+
+          s = c;
+        }
+      }
+
+      bitOut.write(table.indexOf(s), bitLength);
+
+      // end code
+      bitOut.write(endCode, bitLength);
+
+      bitOut.flush();
+
+      return byteOut.toByteArray();
+    };
+
+    var lzwTable = function() {
+
+      var _map = {};
+      var _size = 0;
+
+      var _this = {};
+
+      _this.add = function(key) {
+        if (_this.contains(key) ) {
+          throw 'dup key:' + key;
+        }
+        _map[key] = _size;
+        _size += 1;
+      };
+
+      _this.size = function() {
+        return _size;
+      };
+
+      _this.indexOf = function(key) {
+        return _map[key];
+      };
+
+      _this.contains = function(key) {
+        return typeof _map[key] != 'undefined';
+      };
+
+      return _this;
+    };
+
+    return _this;
+  };
+
+  var createDataURL = function(width, height, getPixel) {
+    var gif = gifImage(width, height);
+    for (var y = 0; y < height; y += 1) {
+      for (var x = 0; x < width; x += 1) {
+        gif.setPixel(x, y, getPixel(x, y) );
+      }
+    }
+
+    var b = byteArrayOutputStream();
+    gif.write(b);
+
+    var base64 = base64EncodeOutputStream();
+    var bytes = b.toByteArray();
+    for (var i = 0; i < bytes.length; i += 1) {
+      base64.writeByte(bytes[i]);
+    }
+    base64.flush();
+
+    return 'data:image/gif;base64,' + base64;
+  };
+
+  //---------------------------------------------------------------------
+  // returns qrcode function.
+
+  return qrcode;
+}();
+
+// multibyte support
+!function() {
+
+  qrcode.stringToBytesFuncs['UTF-8'] = function(s) {
+    // http://stackoverflow.com/questions/18729405/how-to-convert-utf8-string-to-byte-array
+    function toUTF8Array(str) {
+      var utf8 = [];
+      for (var i=0; i < str.length; i++) {
+        var charcode = str.charCodeAt(i);
+        if (charcode < 0x80) utf8.push(charcode);
+        else if (charcode < 0x800) {
+          utf8.push(0xc0 | (charcode >> 6),
+              0x80 | (charcode & 0x3f));
+        }
+        else if (charcode < 0xd800 || charcode >= 0xe000) {
+          utf8.push(0xe0 | (charcode >> 12),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+        // surrogate pair
+        else {
+          i++;
+          // UTF-16 encodes 0x10000-0x10FFFF by
+          // subtracting 0x10000 and splitting the
+          // 20 bits of 0x0-0xFFFFF into two halves
+          charcode = 0x10000 + (((charcode & 0x3ff)<<10)
+            | (str.charCodeAt(i) & 0x3ff));
+          utf8.push(0xf0 | (charcode >>18),
+              0x80 | ((charcode>>12) & 0x3f),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+      }
+      return utf8;
+    }
+    return toUTF8Array(s);
+  };
+
+}();
+
+(function (factory) {
+  if (typeof define === 'function' && define.amd) {
+      define([], factory);
+  } else if (typeof exports === 'object') {
+      module.exports = factory();
+  }
+}(function () {
+    return qrcode;
+}));
+
+</script>
+<script>
+
+'use strict';
+(function () {
+const $ = function (id) { return document.getElementById(id); };
+const CHUNK = 16 * 1024;
+const BURN_MS = 5 * 60 * 1000;
+
+const te = new TextEncoder();
+const td = new TextDecoder();
+const utf8 = { enc: function (s) { return te.encode(s); }, dec: function (b) { return td.decode(b); } };
+
+function randBytes(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return a; }
+
+function concat(list) {
+  let n = 0;
+  for (let i = 0; i < list.length; i++) n += list[i].length;
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (let i = 0; i < list.length; i++) { out.set(list[i], o); o += list[i].length; }
+  return out;
+}
+
+const b64u = {
+  enc: function (b) {
+    const CH = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const B = b instanceof Uint8Array ? b : new Uint8Array(b);
+    let s = '';
+    for (let i = 0; i < B.length; i += 3) {
+      const x0 = B[i];
+      const x1 = i + 1 < B.length ? B[i + 1] : 0;
+      const x2 = i + 2 < B.length ? B[i + 2] : 0;
+      s += CH[x0 >> 2];
+      s += CH[((x0 & 3) << 4) | (x1 >> 4)];
+      if (i + 1 < B.length) s += CH[((x1 & 15) << 2) | (x2 >> 6)];
+      if (i + 2 < B.length) s += CH[x2 & 63];
+    }
+    return s;
+  },
+  dec: function (s) {
+    const CH = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const map = new Map();
+    for (let i = 0; i < CH.length; i++) map.set(CH[i], i);
+    const out = [];
+    let buf = 0, bits = 0;
+    for (let i = 0; i < s.length; i++) {
+      const v = map.get(s[i]);
+      if (v === undefined) continue;
+      buf = (buf << 6) | v;
+      bits += 6;
+      while (bits >= 8) {
+        bits -= 8;
+        out.push((buf >> bits) & 255);
+        buf = buf & ((1 << bits) - 1);
+      }
+    }
+    return new Uint8Array(out);
+  }
+};
+
+async function compressJSON(obj) {
+  const raw = utf8.enc(JSON.stringify(obj));
+  if (typeof CompressionStream === 'undefined') return 'EC1:' + b64u.enc(raw);
+  try {
+    const cs = new CompressionStream('deflate');
+    const w = cs.writable.getWriter();
+    w.write(raw);
+    w.close();
+    const r = cs.readable.getReader();
+    const parts = [];
+    for (;;) {
+      const rp = await r.read();
+      if (rp.done) break;
+      parts.push(rp.value);
+    }
+    return 'EC1Z:' + b64u.enc(concat(parts));
+  } catch (e) {
+    return 'EC1:' + b64u.enc(raw);
+  }
+}
+
+async function decompressJSON(text) {
+  if (!text || text.length < 4) throw new Error('握手包为空或格式不对');
+  const tag = text.slice(0, 4);
+  let bin;
+  if (tag === 'EC1Z') {
+    bin = b64u.dec(text.slice(5));
+    if (typeof DecompressionStream === 'undefined') throw new Error('此浏览器不支持解压，请换用最新版 Chrome/Safari');
+    const ds = new DecompressionStream('deflate');
+    const w = ds.writable.getWriter();
+    w.write(bin);
+    w.close();
+    const r = ds.readable.getReader();
+    const parts = [];
+    for (;;) {
+      const rp = await r.read();
+      if (rp.done) break;
+      parts.push(rp.value);
+    }
+    bin = concat(parts);
+  } else if (tag === 'EC1:') {
+    bin = b64u.dec(text.slice(4));
+  } else {
+    throw new Error('握手包格式不对');
+  }
+  try {
+    return JSON.parse(utf8.dec(bin));
+  } catch (e) {
+    throw new Error('握手包内容解析失败');
+  }
+}
+
+async function genEphemeralKey() {
+  const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const raw = await crypto.subtle.exportKey('raw', kp.publicKey);
+  return { kp: kp, pubRaw: new Uint8Array(raw) };
+}
+
+async function deriveShared(kp, peerPubRaw) {
+  const pub = await crypto.subtle.importKey('raw', peerPubRaw, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const bits = await crypto.subtle.deriveBits({ name: 'ECDH', public: pub }, kp.privateKey, 256);
+  return new Uint8Array(bits);
+}
+
+async function deriveSessionKey(sharedRaw) {
+  const hkdfBase = await crypto.subtle.importKey('raw', sharedRaw, 'HKDF', false, ['deriveBits']);
+  const okm = await crypto.subtle.deriveBits(
+    { name: 'HKDF', hash: 'SHA-256', salt: utf8.enc('encchat-hkdf-salt-v1'), info: utf8.enc('encchat-session-v1') },
+    hkdfBase, 256);
+  return crypto.subtle.importKey('raw', okm, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+
+async function computeFingerprint(aPub, bPub) {
+  const data = concat([aPub, bPub]);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  const U = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const L = 'abcdefghijkmnopqrstuvwxyz';
+  const D = '23456789';
+  const S = '!@#$%^&*+-_=~?';
+  const all = U + L + D + S;
+  const out = [];
+  let i = 0;
+  while (out.length < 12) {
+    const b = digest[i % digest.length];
+    i++;
+    if (b < 210) out.push(all[b % 70]);
+    else if (i > digest.length * 4) out.push(all[b % 70]);
+  }
+  const groups = [U, L, D, S];
+  const order = [0, 1, 2, 3];
+  for (let k = 0; k < 4; k++) {
+    const b = digest[(16 + k) % digest.length];
+    const j = k + (b % (4 - k));
+    const t = order[k]; order[k] = order[j]; order[j] = t;
+  }
+  for (let k = 0; k < 4; k++) {
+    const g = groups[order[k]];
+    const b = digest[(20 + k) % digest.length];
+    out.push(g[b % g.length]);
+  }
+  return out.join('');
+}
+
+async function encryptChunk(key, aad, data) {
+  const iv = randBytes(12);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv, additionalData: aad, tagLength: 128 }, key, data));
+  return concat([iv, ct]);
+}
+
+async function decryptChunk(key, aad, packed) {
+  const iv = packed.slice(0, 12);
+  const ct = packed.slice(12);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv, additionalData: aad, tagLength: 128 }, key, ct);
+  return new Uint8Array(pt);
+}let session = null;
+let closing = false;
+const recv = new Map();
+const outMsg = new Map();
+const messages = [];
+
+function showScreen(id) {
+  const list = document.querySelectorAll('.screen');
+  for (let i = 0; i < list.length; i++) list[i].classList.remove('active');
+  $(id).classList.add('active');
+}
+
+function toast(msg, ms) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  clearTimeout(t._h);
+  t._h = setTimeout(function () { t.classList.add('hidden'); }, ms || 2600);
+}
+
+function formatFp(fp) {
+  let s = '';
+  for (let i = 0; i < fp.length; i++) {
+    s += fp[i];
+    if (i % 4 === 3 && i < fp.length - 1) s += ' ';
+  }
+  return s;
+}
+
+async function finalizeCrypto() {
+  const shared = await deriveShared(session.kp, session.peerPubRaw);
+  session.key = await deriveSessionKey(shared);
+  let aPub, bPub;
+  if (session.role === 'initiator') { aPub = session.pubRaw; bPub = session.peerPubRaw; }
+  else { aPub = session.peerPubRaw; bPub = session.pubRaw; }
+  session.fp = await computeFingerprint(aPub, bPub);
+}
+
+$('btn-fp-ok').onclick = function () {
+  session.fpVerified = true;
+  $('fp-ok-badge').classList.remove('hidden');
+  showScreen('scr-chat');
+};
+$('btn-fp-no').onclick = function () {
+  wipeAll();
+  toast('会话已中止并销毁');
+  showScreen('scr-home');
+};
+
+let viewUrl = null;
+function openView(src, kind) {
+  $('view-img').classList.add('hidden');
+  $('view-vid').classList.add('hidden');
+  try { $('view-vid').pause(); } catch (e) {}
+  if (kind === 'image') {
+    $('view-img').src = src;
+    $('view-img').classList.remove('hidden');
+  } else {
+    $('view-vid').src = src;
+    $('view-vid').classList.remove('hidden');
+    $('view-vid').play().catch(function () {});
+    try {
+      if ($('view-vid').webkitEnterFullscreen) $('view-vid').webkitEnterFullscreen();
+      else if ($('view-vid').requestFullscreen) $('view-vid').requestFullscreen().catch(function () {});
+    } catch (e) {}
+  }
+  viewUrl = src;
+  $('view-panel').classList.remove('hidden');
+}
+function closeView() {
+  if (!$('view-panel').classList.contains('hidden')) {
+    $('view-panel').classList.add('hidden');
+    try { $('view-vid').pause(); } catch (e) {}
+    try { $('view-vid').src = ''; $('view-vid').load(); } catch (e) {}
+    try { $('view-img').src = ''; } catch (e) {}
+  }
+  viewUrl = null;
+}
+$('msgs').addEventListener('click', function (e) {
+  const t = e.target;
+  if (!t || !t.classList || !t.classList.contains('m')) return;
+  if (t.tagName === 'IMG') openView(t.src, 'image');
+  else if (t.tagName === 'VIDEO') openView(t.src, 'video');
+});
+$('view-panel').addEventListener('click', function (e) {
+  if (e.target === $('view-panel') || e.target === $('view-img')) closeView();
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') closeView();
+});
+
+function destroyMessage(i) {
+  const m = messages[i];
+  messages.splice(i, 1);
+  if (m.url) {
+    if (viewUrl === m.url) closeView();
+    try { URL.revokeObjectURL(m.url); } catch (e) {}
+  }
+  if (m.el && m.el.parentNode) m.el.remove();
+}
+
+function wipeAll() {
+  closing = true;
+  closeView();
+  for (let i = messages.length - 1; i >= 0; i--) destroyMessage(i);
+  recv.clear();
+  outMsg.clear();
+  try { $('txt').value = ''; } catch (e) {}
+  try { $('ni-code').value = ''; } catch (e) {}
+  try { $('ni-room').value = ''; } catch (e) {}
+  try { $('ni-code-out').classList.add('hidden'); } catch (e) {}
+  try { $('ni-status').textContent = '点击上方按钮开始'; } catch (e) {}
+  try { $('ni-status2').textContent = ''; } catch (e) {}
+
+  if (session) {
+    try { if (session.ws) session.ws.close(); } catch (e) {}
+    if (session.nostr) {
+      try {
+        if (session.nostr.timer) { clearInterval(session.nostr.timer); session.nostr.timer = null; }
+        const socks = session.nostr.socks.slice();
+        session.nostr.socks = [];
+        for (const w of socks) { try { w.close(); } catch (e) {} }
+      } catch (e) {}
+      session.nostr = null;
+    }
+    session.key = null;
+    session.kp = null;
+    session.fp = null;
+    session = null;
+  }
+  closing = false;
+}
+
+function onPeerGone() {
+  wipeAll();
+  toast('连接已断开，会话已销毁', 5000);
+  showScreen('scr-home');
+}
+
+$('btn-wipe').onclick = function () {
+  wipeAll();
+  toast('已全部清空，会话结束');
+  showScreen('scr-home');
+};
+
+window.addEventListener('beforeunload', function () { try { wipeAll(); } catch (e) {} });
+// PWA：仅 HTTPS 页面注册 Service Worker（本地 file:// 打开或自签证书下失败均无碍）
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', function () {
+    try { navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('SW 注册失败（自签证书下属正常）', e); }); } catch (e) {}
+  });
+}const outQ = [];
+let pumping = false;
+
+async function sendMessage(payload) {
+  if (!session || !session.opened || !transportOpen()) { toast('尚未建立连接'); return; }
+  if (!session.fpVerified) { toast('请先核对指纹再发送'); return; }
+  const mid = randBytes(16);
+  const data = payload.bytes;
+  const total = Math.ceil(data.length / CHUNK) + 1;
+  const ctrl = {
+    t: 'ctrl', mid: b64u.enc(mid), type: payload.type, total: total,
+    size: data.length, mime: payload.mime || '', name: payload.name || '',
+    thumb: payload.thumb || null, text: payload.text || null
+  };
+  addOutgoing(payload, ctrl, mid);
+  // ctrl 块固定 4KB：4字节长度前缀 + JSON + 随机填充，隐藏消息类型与文字长度
+  const ctrlJson = utf8.enc(JSON.stringify(ctrl));
+  const lenB = new Uint8Array(4);
+  new DataView(lenB.buffer).setUint32(0, ctrlJson.length);
+  let ctrlBytes = concat([lenB, ctrlJson]);
+  if (ctrlBytes.length < 4096) ctrlBytes = concat([ctrlBytes, randBytes(4096 - ctrlBytes.length)]);
+  outQ.push({ mid: mid, idx: 0, total: total, data: ctrlBytes });
+  for (let i = 0; i < data.length; i += CHUNK) {
+    let seg = data.subarray(i, i + CHUNK);
+    if (seg.length < CHUNK) seg = concat([seg, randBytes(CHUNK - seg.length)]);
+    outQ.push({ mid: mid, idx: 1 + i / CHUNK, total: total, data: seg });
+  }
+  pumpSend();
+}
+
+async function pumpSend() {
+  if (pumping) return;
+  pumping = true;
+  try {
+    while (outQ.length) {
+      if (!transportOpen()) { outQ.length = 0; break; }
+      const it = outQ.shift();
+      const header = new Uint8Array(24);
+      const dv = new DataView(header.buffer);
+      dv.setUint32(0, it.idx);
+      dv.setUint32(4, it.total);
+      header.set(it.mid, 8);
+      const enc = await encryptChunk(session.key, header, it.data);
+      const wire = concat([header, enc]);
+      transportSend(wire);
+      onOutProgress(it.mid, wire.length, it.idx, it.total);
+    }
+  } catch (e) {
+    console.error(e);
+    toast('发送失败：' + e.message, 5000);
+  }
+  pumping = false;
+}
+
+function onOutProgress(mid, bytes, idx, total) {
+  const key = b64u.enc(mid);
+  const m = outMsg.get(key);
+  if (!m) return;
+  m.sentBytes += bytes;
+  if (m.bar && m.totalBytes) {
+    m.bar.style.width = Math.min(100, Math.round(m.sentBytes / m.totalBytes * 100)) + '%';
+  }
+  if (idx >= total - 1) {
+    m.expiresAt = Date.now() + BURN_MS;
+    if (m.state) m.state.textContent = '';
+    if (m.source) m.source = null;
+    outMsg.delete(key);
+    updateCountdowns();
+  }
+}
+
+function addOutgoing(payload, ctrl, mid) {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg me';
+  wrap.innerHTML = '<div class="bubble"></div><div class="cd hidden"></div>';
+  const holder = wrap.querySelector('.bubble');
+  const item = { kind: payload.type, el: wrap, expiresAt: null, url: null, sentBytes: 0, totalBytes: ctrl.size, holder: holder, bar: null, state: null, source: payload.bytes };
+  if (payload.type === 'text') {
+    holder.textContent = payload.text;
+  } else {
+    holder.innerHTML = '<div class="prog"><div></div></div><div class="pstate">准备发送…</div>';
+    item.bar = holder.querySelector('.prog > div');
+    item.state = holder.querySelector('.pstate');
+    const blob = new Blob([payload.bytes], { type: payload.mime || '' });
+    item.url = URL.createObjectURL(blob);
+    const box = document.createElement('div');
+    if (payload.type === 'image') {
+      const im = document.createElement('img');
+      im.className = 'm';
+      im.src = item.url;
+      box.appendChild(im);
+    } else {
+      const v = document.createElement('video');
+      v.className = 'm';
+      v.controls = true;
+      v.playsInline = true;
+      v.src = item.url;
+      box.appendChild(v);
+    }
+    holder.appendChild(box);
+  }
+  $('msgs').appendChild(wrap);
+  $('msgs').scrollTop = $('msgs').scrollHeight;
+  messages.push(item);
+  outMsg.set(b64u.enc(mid), item);
+}
+
+async function onChannelMessage(u8) {
+  if (!session || !session.key) return;
+  try {
+    if (u8.length < 25) return;
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const idx = dv.getUint32(0);
+    const total = dv.getUint32(4);
+    const mid = u8.slice(8, 24);
+    const midStr = b64u.enc(mid);
+    let st = recv.get(midStr);
+    if (!st) {
+      st = { midStr: midStr, total: total, chunks: new Array(total), got: 0, ctrl: null, bytes: 0, el: null, holder: null, bar: null, state: null, url: null, lastAt: Date.now() };
+      recv.set(midStr, st);
+    }
+    st.lastAt = Date.now();
+    const pt = await decryptChunk(session.key, u8.slice(0, 24), u8.slice(24));
+    if (st.chunks[idx] !== undefined) return; // 重传重复块，忽略
+    st.chunks[idx] = pt;
+    st.got++;
+    if (idx === 0) {
+      const dv2 = new DataView(pt.buffer, pt.byteOffset, pt.byteLength);
+      const jlen = dv2.getUint32(0);
+      st.ctrl = JSON.parse(utf8.dec(pt.slice(4, 4 + jlen)));
+      renderPlaceholder(st);
+    }
+    if (st.ctrl) {
+      if (idx > 0) st.bytes += pt.length;
+      updateProgress(st);
+    }
+    if (st.ctrl && st.got === total) finalizeIncoming(st);
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+function renderPlaceholder(st) {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg peer';
+  wrap.innerHTML = '<div class="bubble"></div><div class="cd hidden"></div>';
+  st.el = wrap;
+  st.holder = wrap.querySelector('.bubble');
+  $('msgs').appendChild(wrap);
+  $('msgs').scrollTop = $('msgs').scrollHeight;
+  const c = st.ctrl;
+  if (c.type === 'text') return;
+  st.holder.innerHTML = '<div class="prog"><div></div></div><div class="pstate">接收中…</div>';
+  st.bar = st.holder.querySelector('.prog > div');
+  st.state = st.holder.querySelector('.pstate');
+  if (c.thumb) {
+    const im = document.createElement('img');
+    im.className = 'm';
+    im.src = c.thumb;
+    st.holder.appendChild(im);
+  }
+}
+
+function updateProgress(st) {
+  if (!st.bar || !st.ctrl) return;
+  const pct = Math.min(100, Math.round(st.bytes / st.ctrl.size * 100));
+  st.bar.style.width = pct + '%';
+  if (st.state) st.state.textContent = '接收中 ' + pct + '%';
+}
+
+function finalizeIncoming(st) {
+  const c = st.ctrl;
+  const holder = st.holder;
+  holder.innerHTML = '';
+  st.bar = null;
+  st.state = null;
+  if (c.type === 'text') {
+    holder.textContent = c.text;
+  } else {
+    const body0 = concat(st.chunks.slice(1));
+    const body = body0.subarray(0, c.size);
+    st.chunks = null;
+    const blob = new Blob([body], { type: c.mime || '' });
+    const url = URL.createObjectURL(blob);
+    st.url = url;
+    const box = document.createElement('div');
+    if (c.type === 'image') {
+      const im = document.createElement('img');
+      im.className = 'm';
+      im.src = url;
+      box.appendChild(im);
+    } else {
+      const v = document.createElement('video');
+      v.className = 'm';
+      v.controls = true;
+      v.playsInline = true;
+      v.src = url;
+      box.appendChild(v);
+    }
+    holder.appendChild(box);
+  }
+  const item = { kind: c.type, el: st.el, expiresAt: Date.now() + BURN_MS, url: st.url, holder: null, bar: null, state: null, source: null };
+  messages.push(item);
+  recv.delete(st.midStr);
+  updateCountdowns();
+}
+
+function sweepBurn() {
+  const now = Date.now();
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.expiresAt && now >= m.expiresAt) destroyMessage(i);
+  }
+}
+
+function updateCountdowns() {
+  const now = Date.now();
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    const cdEl = m.el ? m.el.querySelector('.cd') : null;
+    if (!cdEl) continue;
+    if (!m.expiresAt) { cdEl.classList.add('hidden'); continue; }
+    const left = m.expiresAt - now;
+    if (left <= 0) continue;
+    const s = Math.ceil(left / 1000);
+    const mm = Math.floor(s / 60);
+    const ss = s % 60;
+    cdEl.classList.remove('hidden');
+    cdEl.textContent = '剩 ' + mm + ':' + (ss < 10 ? '0' + ss : ss) + ' 即焚';
+  }
+}
+
+setInterval(sweepBurn, 1000);
+setInterval(updateCountdowns, 1000);
+setInterval(function () {
+  // 接收超时兜底：公共中继模式丢块不可恢复，90 秒收不全的消息丢弃
+  const now = Date.now();
+  for (const [k, st] of recv) {
+    if (now - st.lastAt > 90000) {
+      recv.delete(k);
+      if (st.el && st.el.parentNode) st.el.remove();
+      toast('有一条消息传输不完整，已丢弃（网络原因）', 5000);
+    }
+  }
+}, 10000);
+
+function sendTextNow() {
+  const t = $('txt').value;
+  if (!t.trim()) return;
+  $('txt').value = '';
+  sendMessage({ type: 'text', bytes: new Uint8Array(0), text: t });
+}
+$('btn-send').onclick = sendTextNow;
+$('txt').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendTextNow(); }
+});
+
+$('btn-img').onclick = function () { $('file-img').click(); };
+$('btn-vid').onclick = function () { $('file-vid').click(); };
+$('file-img').onchange = function (e) {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (f) handleImage(f);
+};
+$('file-vid').onchange = function (e) {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (f) handleVideo(f);
+};
+
+async function handleImage(file) {
+  if (file.size > 5 * 1024 * 1024) { toast('图片限 5MB，请压缩后重试'); return; }
+  try {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise(function (res, rej) {
+      const im = new Image();
+      im.onload = function () { res(im); };
+      im.onerror = function () { rej(new Error('图片无法读取')); };
+      im.src = url;
+    });
+    URL.revokeObjectURL(url);
+    const scale = Math.min(1, 2048 / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    cv.getContext('2d').drawImage(img, 0, 0, w, h);
+    let thumb = null;
+    try {
+      const ts = Math.min(1, 240 / Math.max(img.width, img.height));
+      const tc = document.createElement('canvas');
+      tc.width = Math.max(1, Math.round(img.width * ts));
+      tc.height = Math.max(1, Math.round(img.height * ts));
+      tc.getContext('2d').drawImage(img, 0, 0, tc.width, tc.height);
+      thumb = tc.toDataURL('image/jpeg', 0.7);
+    } catch (e) {}
+    let blob = null;
+    try { blob = await new Promise(function (res) { cv.toBlob(res, 'image/webp', 0.82); }); } catch (e) {}
+    if (!blob) blob = await new Promise(function (res) { cv.toBlob(res, 'image/jpeg', 0.85); });
+    const ab = await blob.arrayBuffer();
+    await sendMessage({ type: 'image', bytes: new Uint8Array(ab), mime: blob.type, name: file.name, thumb: thumb });
+  } catch (e) {
+    console.error(e);
+    toast('图片处理失败：' + e.message, 5000);
+  }
+}
+
+async function handleVideo(file) {
+  if (file.size > 8 * 1024 * 1024) { toast('视频限 8MB，请压缩后重试'); return; }
+  try {
+    let thumb = null;
+    try {
+      const vurl = URL.createObjectURL(file);
+      const v = document.createElement('video');
+      v.muted = true;
+      v.preload = 'metadata';
+      v.src = vurl;
+      await new Promise(function (res, rej) {
+        v.onloadeddata = res;
+        v.onerror = function () { rej(new Error('视频无法读取')); };
+        setTimeout(res, 3000);
+      });
+      try {
+        v.currentTime = 0.1;
+        await new Promise(function (res) { v.onseeked = res; setTimeout(res, 1200); });
+      } catch (e) {}
+      const cv = document.createElement('canvas');
+      cv.width = 320;
+      cv.height = 180;
+      cv.getContext('2d').drawImage(v, 0, 0, 320, 180);
+      thumb = cv.toDataURL('image/jpeg', 0.7);
+      URL.revokeObjectURL(vurl);
+    } catch (e) { thumb = null; }
+    const ab = await file.arrayBuffer();
+    await sendMessage({ type: 'video', bytes: new Uint8Array(ab), mime: file.type || 'video/mp4', name: file.name, thumb: thumb });
+  } catch (e) {
+    console.error(e);
+    toast('视频读取失败：' + e.message, 5000);
+  }
+}
+
+function renderQR(text, canvas) {
+  if (text.length > 2200) { toast('内容过长，请改用复制'); return false; }
+  let qr = null;
+  for (let v = 1; v <= 40; v++) {
+    const q = qrcode(v, 'M');
+    try {
+      q.addData(text, 'Byte');
+      q.make();
+      qr = q;
+      break;
+    } catch (e) {
+      qr = null;
+    }
+  }
+  if (!qr) return false;
+  const n = qr.getModuleCount();
+  const M = 6;
+  canvas.width = n * M;
+  canvas.height = n * M;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#000000';
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (qr.isDark(r, c)) ctx.fillRect(c * M, r * M, M, M);
+    }
+  }
+  return true;
+}
+
+async function copyText(t) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(t);
+      toast('已复制');
+      return;
+    }
+  } catch (e) {}
+  const ta = document.createElement('textarea');
+  ta.value = t;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand('copy');
+    toast('已复制');
+  } catch (e) {
+    toast('复制失败，请手动全选复制');
+  }
+  ta.remove();
+}
+
+let scanState = null;
+function stopScan(msg) {
+  if (scanState) {
+    scanState.stopped = true;
+    if (scanState.stream) scanState.stream.getTracks().forEach(function (t) { t.stop(); });
+    scanState = null;
+  }
+  $('scan-panel').classList.add('hidden');
+  if (msg) toast(msg, 3000);
+}
+$('btn-fp-scan').onclick = function () { startScan('fp'); };
+$('btn-fp-qr-show').onclick = function () {
+  const c = $('fp-qr');
+  c.classList.remove('hidden');
+  if (!renderQR('EC1F:' + session.fp, c)) toast('二维码生成失败，请直接用文字核对');
+};
+$('btn-scan-cancel').onclick = function () { stopScan('已取消扫码'); };
+async function startScan(mode) {
+  if (!('BarcodeDetector' in window)) { toast('此浏览器不支持扫码，请手动核对'); return; }
+  const panel = $('scan-panel');
+  panel.classList.remove('hidden');
+  let stream = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const v = $('scan-video');
+    v.srcObject = stream;
+    await v.play();
+    const bd = new BarcodeDetector({ formats: ['qr_code'] });
+    const st = { stopped: false, stream: stream };
+    scanState = st;
+    const t0 = Date.now();
+    (async function loop() {
+      if (st.stopped) return;
+      if (Date.now() - t0 > 90000) { stopScan('扫码超时，请手动核对'); return; }
+      try {
+        const codes = await bd.detect(v);
+        for (let i = 0; i < codes.length; i++) {
+          const raw = codes[i].rawValue;
+          if (mode === 'fp' && raw.slice(0, 5) === 'EC1F:') {
+            const theirs = raw.slice(5);
+            stopScan();
+            const el = $('fp-scan-status');
+            if (theirs === session.fp) {
+              el.textContent = '✓ 扫码核验一致，对方指纹与你的完全相同，可放心进入聊天';
+              el.classList.remove('bad');
+            } else {
+              el.textContent = '✗ 指纹不一致！连接可能被劫持，请立即点「不一致，中止」';
+              el.classList.add('bad');
+            }
+            return;
+          }
+        }
+      } catch (e) {}
+      requestAnimationFrame(loop);
+    })();
+  } catch (e) {
+    stopScan('无法打开摄像头：' + e.message);
+  }
+}
+
+// ===== 传输抽象：唯一模式为公共中继（Nostr），握手经中继交换，消息密文存储转发 =====
+function transportOpen() {
+  return !!session && session.mode === 'nostr' && session.nostr.socks.length > 0 && !!session.nostr.peerPool;
+}
+
+function transportSend(u8) {
+  nostrEnqueueWire(u8);
+}
+
+function setStatus(id, txt) {
+  const el = $(id);
+  if (el) el.textContent = txt;
+}
+
+function genRoomCode() {
+  const C = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let s = '';
+  const b = randBytes(8);
+  for (let i = 0; i < 8; i++) s += C[b[i] % C.length];
+  return s;
+}
+
+function showFpAndOpen() {
+  session.opened = true;
+  $('fp-mini').textContent = session.fp;
+  $('fp').textContent = formatFp(session.fp);
+  $('fp-ok-badge').classList.add('hidden');
+  const st = $('fp-scan-status');
+  if (st) { st.textContent = ''; st.classList.remove('bad'); }
+  const qc = $('fp-qr');
+  if (qc) { qc.classList.add('hidden'); }
+  showScreen('scr-fingerprint');
+}
+
+function relayOnOffer(msg) {
+  if (!session || session.role !== 'responder') return;
+  (async function () {
+    try {
+      const obj = await decompressJSON(msg.h);
+      if (!obj || obj.t !== 'offer') throw new Error('不是握手包');
+      session.peerPubRaw = b64u.dec(obj.k);
+      const kp = await genEphemeralKey();
+      session.kp = kp.kp;
+      session.pubRaw = kp.pubRaw;
+      const ans = await compressJSON({ v: 1, t: 'answer', k: b64u.enc(kp.pubRaw), s: '' });
+      const outMsg = { t: 'answer', h: ans, np: session.nostr.poolPks };
+      relaySendJson(outMsg);
+      await finalizeCrypto();
+      setStatus('ni-status2', '已配对，正在核对指纹…');
+      showFpAndOpen();
+    } catch (e) {
+      console.error(e);
+      toast('握手包无效：' + e.message, 5000);
+      wipeAll();
+      showScreen('scr-home');
+    }
+  })();
+}
+
+function relayOnAnswer(msg) {
+  if (!session || session.role !== 'initiator') return;
+  (async function () {
+    try {
+      const obj = await decompressJSON(msg.h);
+      if (!obj || obj.t !== 'answer') throw new Error('不是应答包');
+      session.peerPubRaw = b64u.dec(obj.k);
+      await finalizeCrypto();
+      setStatus('ni-status', '已配对，正在核对指纹…');
+      showFpAndOpen();
+    } catch (e) {
+      console.error(e);
+      toast('应答包无效：' + e.message, 5000);
+      wipeAll();
+      showScreen('scr-home');
+    }
+  })();
+}
+
+function relayControl(m) {
+  if (m.t === 'offer') relayOnOffer(m);
+  else if (m.t === 'answer') relayOnAnswer(m);
+}
+
+function relaySendJson(m) {
+  nostrPublishHandshake(m);
+}
+
+// ===== 公共中继模式（Nostr 公共 relay 当运输层：密文存储转发，零部署零穿透）=====
+// kind 20078 普通事件（NIP-33 可替换事件 30078 同 d tag 会互相覆盖，不能用）
+// 握手事件 content = JSON {t, h, np}；数据事件 content = 'EC2N:' + base64url(批量wire)
+// 身份池 12 个临时 secp256k1 轮询签名，绕开 relay 按 pubkey 的写入限流（每身份 >=1.2s 实测全存）
+const NOSTR_RELAYS = ['wss://relay.nostr.net', 'wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.nostr.band', 'wss://relay.primal.net', 'wss://offchain.pub'];
+const NOSTR_KIND = 20078;
+const NOSTR_POOL_SIZE = 12;
+const NOSTR_BATCH = 3;
+const NOSTR_COOLDOWN = 1200;
+
+function nostrBytesToHex(u8) { let s = ''; for (let i = 0; i < u8.length; i++) s += (u8[i] < 16 ? '0' : '') + u8[i].toString(16); return s; }
+function nostrHexToBytes(h) { const r = new Uint8Array(h.length / 2); for (let i = 0; i < r.length; i++) r[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16); return r; }
+
+function nostrMakeIdentity() {
+  const S = __nobleSecp.schnorr;
+  const sk = S.utils.randomSecretKey();
+  return { sk: sk, pk: nostrBytesToHex(S.getPublicKey(sk)) };
+}
+
+function nostrSignEvent(ident, kind, tags, content) {
+  const ev = [0, ident.pk, Math.floor(Date.now() / 1000), kind, tags, content];
+  const ser = JSON.stringify(ev);
+  const id = nostrBytesToHex(__nobleSecp.sha256(new TextEncoder().encode(ser)));
+  const sig = nostrBytesToHex(__nobleSecp.schnorr.sign(nostrHexToBytes(id), ident.sk));
+  return { id: id, pubkey: ident.pk, created_at: ev[2], kind: kind, tags: tags, content: content, sig: sig };
+}
+
+function nostrInitSession(role, room) {
+  const pool = [];
+  const poolPks = [];
+  for (let i = 0; i < NOSTR_POOL_SIZE; i++) {
+    const ident = nostrMakeIdentity();
+    pool.push(ident);
+    poolPks.push(ident.pk);
+  }
+  session = {
+    ws: null, role: role, mode: 'nostr', kp: null, pubRaw: null, peerPubRaw: null,
+    key: null, fp: null, opened: false, fpVerified: false, room: room,
+    nostr: {
+      pool: pool, poolPks: poolPks, peerPool: null, offerSent: false,
+      socks: [], seen: new Set(), pending: new Map(),
+      sendQ: [], nextIdx: 0, lastUsed: new Array(NOSTR_POOL_SIZE).fill(0), timer: null
+    }
+  };
+}
+
+function nostrBroadcast(ev) {
+  const socks = session.nostr.socks.slice();
+  for (const ws of socks) {
+    try { ws.send(JSON.stringify(['EVENT', ev])); } catch (e) {}
+  }
+}
+
+function nostrPublishSigned(content) {
+  // 用下一个冷却就绪的身份签名并广播，挂 pending 等待自己订阅回读确认
+  const ns = session.nostr;
+  const now = Date.now();
+  const idx = ns.nextIdx;
+  if (now - ns.lastUsed[idx] < NOSTR_COOLDOWN) return false;
+  ns.lastUsed[idx] = now;
+  ns.nextIdx = (idx + 1) % NOSTR_POOL_SIZE;
+  const ev = nostrSignEvent(ns.pool[idx], NOSTR_KIND, [['d', session.room]], content);
+  nostrBroadcast(ev);
+  ns.pending.set(ev.id, { content: content, tries: 1, at: now });
+  nostrEnsureTimer();
+  return true;
+}
+
+function nostrPublishHandshake(m) {
+  nostrPublishSigned(JSON.stringify(m));
+}
+
+function nostrOnConnected() {
+  (async function () {
+    try {
+      const kp = await genEphemeralKey();
+      session.kp = kp.kp;
+      session.pubRaw = kp.pubRaw;
+      const blob = await compressJSON({ v: 1, t: 'offer', k: b64u.enc(kp.pubRaw), s: '' });
+      nostrPublishHandshake({ t: 'offer', h: blob, np: session.nostr.poolPks });
+      setStatus('ni-status', '已连上公共中继，等待对方加入…');
+    } catch (e) {
+      console.error(e);
+      toast('生成握手包失败：' + e.message, 5000);
+      wipeAll();
+      showScreen('scr-home');
+    }
+  })();
+}
+
+function nostrConnect() {
+  const room = session.room;
+  const role = session.role;
+  let i = 0;
+  function tryNext() {
+    if (!session || session.mode !== 'nostr') return;
+    if (i >= NOSTR_RELAYS.length) {
+      if (!session.nostr.socks.length) {
+        if (session.opened) { onPeerGone(); return; }
+        setStatus(role === 'initiator' ? 'ni-status' : 'ni-status2', '所有公共中继都连不上，请检查网络后重试');
+      }
+      return;
+    }
+    const url = NOSTR_RELAYS[i++];
+    let ws = null;
+    try { ws = new WebSocket(url); } catch (e) { tryNext(); return; }
+    let done = false;
+    const timeout = setTimeout(function () {
+      if (!done) { try { ws.close(); } catch (e) {} }
+    }, 8000);
+    ws.onopen = function () {
+      if (done) return;
+      done = true;
+      clearTimeout(timeout);
+      if (!session || session.mode !== 'nostr') { try { ws.close(); } catch (e) {} return; }
+      session.nostr.socks.push(ws);
+      if (!session.ws) session.ws = ws;
+      ws.send(JSON.stringify(['REQ', 'ec-' + room, { kinds: [NOSTR_KIND], '#d': [room] }]));
+      if (role === 'initiator' && !session.nostr.offerSent) {
+        session.nostr.offerSent = true;
+        nostrOnConnected();
+      } else if (role === 'responder') {
+        setStatus('ni-status2', '已连上公共中继，等待对方发起…');
+      }
+    };
+    ws.onmessage = function (e) { nostrOnMessage(e.data); };
+    ws.onerror = function () {};
+    ws.onclose = function () {
+      clearTimeout(timeout);
+      if (!session || session.mode !== 'nostr') return;
+      const k = session.nostr.socks.indexOf(ws);
+      if (k !== -1) session.nostr.socks.splice(k, 1);
+      if (session.ws === ws) session.ws = null;
+      if (!done) { tryNext(); return; }
+      if (session.nostr.socks.length === 0 && session.opened) onPeerGone();
+    };
+  }
+  tryNext();
+}
+
+function nostrOnMessage(data) {
+  let msg = null;
+  try { msg = JSON.parse(data); } catch (e) { return; }
+  if (msg[0] === 'EVENT') { nostrOnEvent(msg[2] || msg[1]); return; }
+  if (msg[0] === 'OK' && msg[2] === true && session && session.nostr) session.nostr.pending.delete(msg[1]);
+}
+
+function nostrOnEvent(ev) {
+  if (!session || session.mode !== 'nostr' || !ev || ev.kind !== NOSTR_KIND) return;
+  const ns = session.nostr;
+  if (ns.seen.has(ev.id)) return;
+  ns.seen.add(ev.id);
+  if (ns.poolPks.indexOf(ev.pubkey) !== -1) { ns.pending.delete(ev.id); return; } // 自己事件的回读 = 确认已存储
+  if (ns.peerPool) {
+    if (ns.peerPool.indexOf(ev.pubkey) === -1) return;
+    if (ev.content && ev.content.slice(0, 5) === 'EC2N:') nostrHandleBlocks(ev.content);
+    return;
+  }
+  let m = null;
+  try { m = JSON.parse(ev.content); } catch (e) { return; }
+  if (!m || (m.t !== 'offer' && m.t !== 'answer') || typeof m.h !== 'string' || !Array.isArray(m.np) || m.np.length < 2) return;
+  if (m.t === 'offer' && session.role !== 'responder') return;
+  if (m.t === 'answer' && session.role !== 'initiator') return;
+  ns.peerPool = m.np.slice(0, NOSTR_POOL_SIZE);
+  ns.pending.clear(); // 握手已确认，停止重传
+  relayControl(m);
+}
+
+function nostrHandleBlocks(content) {
+  try {
+    const u8 = b64u.dec(content.slice(5));
+    // 每个 wire 前带 4B 长度前缀（ctrl 块长度不定：缩略图大时超过 4KB，不能按固定长度切）
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    let off = 0;
+    while (off + 4 <= u8.length) {
+      const len = dv.getUint32(off);
+      off += 4;
+      if (len <= 0 || off + len > u8.length) break;
+      onChannelMessage(u8.subarray(off, off + len));
+      off += len;
+    }
+  } catch (e) { console.error(e); }
+}
+
+function nostrEnqueueWire(u8) {
+  // 按 wire 头 idx 区分：ctrl 块 idx=0 单独成批（其长度不定），数据块攒批
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const isCtrl = dv.getUint32(0) === 0;
+  if (isCtrl) {
+    session.nostr.sendQ.push([u8]);
+  } else {
+    const ns = session.nostr;
+    const last = ns.sendQ.length ? ns.sendQ[ns.sendQ.length - 1] : null;
+    if (last && last.length === 1 && last.length < NOSTR_BATCH && new DataView(last[0].buffer, last[0].byteOffset, last[0].byteLength).getUint32(0) !== 0) last.push(u8);
+    else ns.sendQ.push([u8]);
+  }
+  nostrEnsureTimer();
+}
+
+function nostrEnsureTimer() {
+  if (session.nostr.timer) return;
+  session.nostr.timer = setInterval(nostrTick, 150);
+}
+
+function nostrTick() {
+  if (!session || session.mode !== 'nostr') return;
+  const ns = session.nostr;
+  const now = Date.now();
+  // 优先发队列；队列空时检查未确认事件的重传
+  if (ns.sendQ.length) {
+    if (now - ns.lastUsed[ns.nextIdx] < NOSTR_COOLDOWN) return;
+    const batch = ns.sendQ.shift();
+    // 每个 wire 前加 4B 长度前缀（ctrl 长度不定，接收端按前缀切）
+    const parts = [];
+    for (const w of batch) {
+      const lb = new Uint8Array(4);
+      new DataView(lb.buffer).setUint32(0, w.length);
+      parts.push(lb, w);
+    }
+    nostrPublishSigned('EC2N:' + b64u.enc(concat(parts)));
+    return;
+  }
+  // 重传：超过 3 秒未被 relay OK 确认的事件
+  for (const [id, p] of ns.pending) {
+    if (p.tries >= 3) { ns.pending.delete(id); continue; }
+    if (now - p.at > 3000) {
+      p.tries++;
+      p.at = now;
+      ns.pending.delete(id);
+      if (nostrPublishSigned(p.content)) break;
+    }
+  }
+  if (!ns.sendQ.length && !ns.pending.size) {
+    clearInterval(ns.timer);
+    ns.timer = null;
+  }
+}
+
+$('btn-ni-init').onclick = function () { showScreen('scr-ni-init'); };
+$('btn-ni-join').onclick = function () { showScreen('scr-ni-join'); };
+
+$('btn-ni-copy').onclick = function () { copyText($('ni-code').value); };
+
+$('btn-ni-gen').onclick = function () {
+  if (session) { try { if (session.ws) session.ws.close(); } catch (e) {} }
+  const room = genRoomCode();
+  nostrInitSession('initiator', room);
+  $('ni-code').value = room;
+  $('ni-code-out').classList.remove('hidden');
+  setStatus('ni-status', '正在连接公共中继…');
+  nostrConnect();
+};
+
+$('btn-ni-join-submit').onclick = function () {
+  const room = ($('ni-room').value || '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{8}$/.test(room)) { toast('房间码应为 8 位字母数字'); return; }
+  if (session) { try { if (session.ws) session.ws.close(); } catch (e) {} }
+  nostrInitSession('responder', room);
+  setStatus('ni-status2', '正在连接公共中继…');
+  nostrConnect();
+};
+
+})();
+
+</script>
+</body>
+</html>
