@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0d1117">
+<meta name="theme-color" content="#070b12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,74 +14,118 @@
 <title>加密聊天</title>
 <style>
 * { box-sizing:border-box; margin:0; padding:0; }
-:root { --bg:#0d1117; --panel:#161b22; --panel2:#1c2430; --line:#2b3542; --fg:#e6e9ef; --dim:#9aa4b2; --acc:#4f8cff; --danger:#e05252; --me:#1f4f8f; --peer:#212b38; }
+:root {
+  --bg:#070b12; --panel:#0d1420; --panel2:#131c2c; --line:#1e2a3e;
+  --fg:#e6edf7; --dim:#8b98ad; --acc:#3b82f6; --acc2:#7c5cff; --ok:#34d399; --danger:#f85149;
+  --me:#1b3a6b; --peer:#16202f; --grad:linear-gradient(135deg,#3b82f6,#7c5cff);
+  --glow:0 0 0 3px rgba(59,130,246,.3); --shadow:0 1px 2px rgba(0,0,0,.35);
+}
 html, body { height:100%; }
-body { background:var(--bg); color:var(--fg); font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
+body {
+  background:radial-gradient(1100px 700px at 50% -12%, #0f1c36 0%, var(--bg) 58%) fixed, var(--bg);
+  color:var(--fg); -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  font:15px/1.55 ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei",sans-serif;
+}
 #app { max-width:640px; margin:0 auto; min-height:100%; display:flex; flex-direction:column; }
 .screen { display:none; flex-direction:column; gap:14px; padding:20px 16px; flex:1; }
-.screen.active { display:flex; }
-h1 { font-size:26px; text-align:center; margin-top:10vh; }
+.screen.active { display:flex; animation:fadein .25s ease; }
+@keyframes fadein { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+h1 { font-size:28px; text-align:center; margin-top:14px; letter-spacing:.5px; }
 h2 { font-size:20px; }
 .sub { color:var(--dim); text-align:center; }
 .foot { color:var(--dim); text-align:center; font-size:12px; margin-top:auto; padding-bottom:8px; }
-.btn { display:inline-flex; align-items:center; justify-content:center; padding:12px 18px; border:1px solid var(--line); border-radius:10px; background:var(--panel2); color:var(--fg); font-size:15px; cursor:pointer; }
-.btn.primary { background:var(--acc); border-color:var(--acc); color:#fff; }
-.btn.danger { background:var(--danger); border-color:var(--danger); color:#fff; }
-.btn.small { padding:8px 12px; font-size:13px; }
-.btn:active { transform:scale(.98); }
+.logo { display:flex; justify-content:center; margin-top:6vh; }
+.logo svg { width:76px; height:76px; filter:drop-shadow(0 6px 22px rgba(59,130,246,.45)); }
+.btn {
+  display:inline-flex; align-items:center; justify-content:center; padding:12px 18px;
+  border:1px solid var(--line); border-radius:12px; background:var(--panel2); color:var(--fg);
+  font-size:15px; font-weight:500; cursor:pointer; user-select:none;
+  transition:transform .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.btn:hover { border-color:#33507a; background:#16233a; }
+.btn:active { transform:scale(.97); }
+.btn:focus-visible { outline:none; box-shadow:var(--glow); }
+.btn.primary { background:var(--grad); border:none; }
+.btn.primary:hover { background:linear-gradient(135deg,#4d8eff,#8d70ff); box-shadow:0 4px 18px rgba(59,130,246,.4); }
+.btn.danger { background:linear-gradient(135deg,#e5484d,#c2253c); border:none; }
+.btn.small { padding:8px 12px; font-size:13px; border-radius:10px; }
 .field { display:flex; flex-direction:column; gap:6px; }
 label { color:var(--dim); font-size:13px; }
-input[type=password], input[type=text], textarea { width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--fg); font:inherit; resize:none; }
+input[type=password], input[type=text], textarea {
+  width:100%; padding:10px 12px; border-radius:12px; border:1px solid var(--line);
+  background:var(--panel); color:var(--fg); font:inherit; resize:none;
+  transition:border-color .18s ease, box-shadow .18s ease;
+}
+input[type=password]:focus, input[type=text]:focus, textarea:focus { outline:none; border-color:var(--acc); box-shadow:var(--glow); }
 textarea { min-height:76px; }
 .hint { color:var(--dim); font-size:13px; }
 .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .hidden { display:none !important; }
 .qr { background:#fff; padding:8px; border-radius:8px; width:min(340px,100%); height:auto; }
-.fp { font:700 22px/1.7 ui-monospace,Consolas,monospace; letter-spacing:2px; text-align:center; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 10px; word-break:break-all; user-select:all; }
+.fp {
+  font:700 21px/1.8 ui-monospace,Consolas,monospace; letter-spacing:2px; text-align:center;
+  background:var(--panel); border:1px solid #1e3a30; border-radius:14px; padding:18px 10px;
+  word-break:break-all; user-select:all; box-shadow:inset 0 0 24px rgba(52,211,153,.05);
+}
 #ni-code { font-family:ui-monospace,Consolas,monospace; font-size:12px; word-break:break-all; }
 .fcard { display:flex; align-items:center; gap:10px; min-width:190px; max-width:260px; padding:4px 0; }
 .fcard .ficon { font-size:26px; flex:none; }
 .fcard .finfo { flex:1; overflow:hidden; }
 .fcard .fname { font-size:13px; font-weight:600; word-break:break-all; }
 .fcard .fsize { font-size:11px; color:var(--dim); margin-top:2px; }
-.fcard .fd { display:inline-block; margin-top:6px; font-size:12px; color:var(--acc); cursor:pointer; text-decoration:none; }
+.fcard .fd { display:inline-block; margin-top:6px; font-size:12px; color:#6db0ff; cursor:pointer; text-decoration:none; }
 .chat-head { display:flex; align-items:center; gap:10px; padding:10px 4px; border-bottom:1px solid var(--line); }
 .chat-head .btn { margin-left:auto; }
-.dot { width:10px; height:10px; border-radius:50%; background:#3fb950; flex:none; }
-.dot.off { background:var(--danger); }
+.dot { width:10px; height:10px; border-radius:50%; background:var(--ok); flex:none; box-shadow:0 0 8px rgba(52,211,153,.8); }
+.dot.off { background:var(--danger); box-shadow:0 0 8px rgba(248,81,73,.8); }
 .fp-mini { font:12px ui-monospace,Consolas,monospace; color:var(--dim); }
-.fp-ok-badge { font-size:12px; color:#2ecc71; border:1px solid #2ecc71; border-radius:999px; padding:2px 8px; white-space:nowrap; }
-.fp-scan-status { color:#2ecc71; font-size:14px; text-align:center; min-height:18px; }
-.fp-scan-status.bad { color:#e74c3c; }
-.msgs { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:10px; padding:12px 0; }
-.msg { max-width:82%; display:flex; flex-direction:column; gap:4px; }
+.fp-ok-badge { font-size:12px; color:var(--ok); border:1px solid #1e4a3a; background:rgba(52,211,153,.08); border-radius:999px; padding:2px 9px; white-space:nowrap; }
+.fp-scan-status { color:var(--ok); font-size:14px; text-align:center; min-height:18px; }
+.fp-scan-status.bad { color:var(--danger); }
+.msgs { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:10px; padding:12px 2px; }
+.msg { max-width:82%; display:flex; flex-direction:column; gap:4px; animation:fadein .2s ease; }
 .msg.me { align-self:flex-end; align-items:flex-end; }
 .msg.peer { align-self:flex-start; align-items:flex-start; }
-.bubble { padding:10px 13px; border-radius:14px; background:var(--peer); word-break:break-word; white-space:pre-wrap; }
-.msg.me .bubble { background:var(--me); border-bottom-right-radius:4px; }
+.bubble { padding:10px 13px; border-radius:14px; background:var(--peer); word-break:break-word; white-space:pre-wrap; box-shadow:var(--shadow); }
+.msg.me .bubble { background:linear-gradient(160deg,#1e4a8f,#2457a8); border-bottom-right-radius:4px; }
 .msg.peer .bubble { border-bottom-left-radius:4px; }
 .msg .cd { font-size:11px; color:var(--dim); }
 .msg img.m, .msg video.m { max-width:260px; max-height:300px; border-radius:10px; display:block; }
 .prog { height:6px; background:var(--line); border-radius:3px; overflow:hidden; width:180px; margin:4px 0; }
-.prog > div { height:100%; background:var(--acc); width:0; }
+.prog > div { height:100%; background:var(--grad); width:0; border-radius:3px; }
 .pstate { font-size:12px; color:var(--dim); }
-.composer { display:flex; flex-direction:column; gap:8px; padding:10px 0 16px; border-top:1px solid var(--line); }
+.composer { display:flex; flex-direction:column; gap:8px; padding:10px 0 max(16px, env(safe-area-inset-bottom)); border-top:1px solid var(--line); }
 #txt { min-height:44px; max-height:120px; }
-#toast { position:fixed; left:50%; bottom:70px; transform:translateX(-50%); background:var(--panel2); border:1px solid var(--line); padding:10px 16px; border-radius:10px; font-size:14px; z-index:50; max-width:90vw; }
-#scan-panel { position:fixed; inset:0; background:rgba(0,0,0,.88); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; z-index:60; }
-#scan-video { width:min(90vw,480px); border-radius:12px; }
-#view-panel { position:fixed; inset:0; background:rgba(0,0,0,.92); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; z-index:60; cursor:zoom-out; }
+#toast {
+  position:fixed; left:50%; bottom:70px; transform:translateX(-50%);
+  background:var(--panel2); border:1px solid #2c3b58; padding:10px 16px; border-radius:12px;
+  font-size:14px; z-index:50; max-width:90vw; box-shadow:0 6px 24px rgba(0,0,0,.5);
+}
+#scan-panel { position:fixed; inset:0; background:rgba(3,6,12,.92); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; z-index:60; }
+#scan-video { width:min(90vw,480px); border-radius:14px; }
+#view-panel { position:fixed; inset:0; background:rgba(3,6,12,.94); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; z-index:60; cursor:zoom-out; }
 #view-panel img { max-width:96vw; max-height:86vh; object-fit:contain; }
 #view-panel video { max-width:96vw; max-height:86vh; }
 #view-hint { color:var(--dim); font-size:13px; }
-.note { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:13px; color:var(--dim); line-height:1.8; }
+.note { background:var(--panel); border:1px solid var(--line); border-left:3px solid var(--acc); border-radius:10px; padding:10px 12px; font-size:13px; color:var(--dim); line-height:1.8; }
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after { transition:none !important; animation:none !important; }
+}
 </style>
 </head>
 <body>
 <div id="app">
 
 <section id="scr-home" class="screen active">
-  <h1>🔒 加密聊天</h1>
+  <div class="logo">
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <defs><linearGradient id="uupm-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#7c5cff"/></linearGradient></defs>
+      <path d="M24 3 L41 9.5 V23 C41 33.5 33.5 41 24 45 C14.5 41 7 33.5 7 23 V9.5 Z" fill="url(#uupm-grad)"/>
+      <rect x="17.5" y="19.5" width="13" height="10" rx="2.5" fill="#fff"/>
+      <path d="M20.5 19.5 v-2.5 a3.5 3.5 0 0 1 7 0 v2.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+  </div>
+  <h1>加密聊天</h1>
   <p class="sub">1对1 · 端到端加密 · 5分钟即焚<br>密文借公共 Nostr 中继转发，零部署、无需穿透</p>
   <div class="note">
     ① 发起方生成 32 位房间码发给对方<br>
