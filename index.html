@@ -38,6 +38,7 @@ textarea { min-height:76px; }
 .hidden { display:none !important; }
 .qr { background:#fff; padding:8px; border-radius:8px; width:min(340px,100%); height:auto; }
 .fp { font:700 22px/1.7 ui-monospace,Consolas,monospace; letter-spacing:2px; text-align:center; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 10px; word-break:break-all; user-select:all; }
+#ni-code { font-family:ui-monospace,Consolas,monospace; font-size:12px; word-break:break-all; }
 .chat-head { display:flex; align-items:center; gap:10px; padding:10px 4px; border-bottom:1px solid var(--line); }
 .chat-head .btn { margin-left:auto; }
 .dot { width:10px; height:10px; border-radius:50%; background:#3fb950; flex:none; }
@@ -77,7 +78,7 @@ textarea { min-height:76px; }
   <h1>🔒 加密聊天</h1>
   <p class="sub">1对1 · 端到端加密 · 5分钟即焚<br>密文借公共 Nostr 中继转发，零部署、无需穿透</p>
   <div class="note">
-    ① 发起方生成 8 位房间码发给对方<br>
+    ① 发起方生成 32 位房间码发给对方<br>
     ② 对方输入房间码加入<br>
     ③ 双方比对 16 位指纹一致后开聊，消息 5 分钟即焚
   </div>
@@ -97,15 +98,15 @@ textarea { min-height:76px; }
     </div>
   </div>
   <p class="hint" id="ni-status">点击上方按钮开始</p>
-  <div class="note">提示：视频单条限 8MB、图片限 5MB。密文在公共中继留存时间不可控（临时密钥+临时房间码，他人无法解密）。</div>
+  <div class="note">提示：视频单条限 8MB、图片限 5MB。每个密文事件带 20 分钟过期标签，支持的中继到期自动删除。</div>
 </section>
 
 <section id="scr-ni-join" class="screen">
   <h2>加入会话</h2>
-  <p class="hint">输入对方发来的 8 位房间码，通过公共中继完成配对。</p>
+  <p class="hint">输入对方发来的 32 位房间码（建议直接复制粘贴，区分大小写），通过公共中继完成配对。</p>
   <div class="field">
     <label>房间码</label>
-    <input id="ni-room" type="text" placeholder="8位房间码" maxlength="8" autocapitalize="characters">
+    <input id="ni-room" type="text" placeholder="32位房间码" maxlength="32" autocapitalize="off" spellcheck="false">
   </div>
   <button id="btn-ni-join-submit" class="btn primary">加入房间</button>
   <p class="hint" id="ni-status2"></p>
@@ -3268,10 +3269,15 @@ function setStatus(id, txt) {
 }
 
 function genRoomCode() {
-  const C = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  // 72 字符集（24大写+24小写+8数字+16符号，去易混淆 I/O/l/o/0/1），32 位 ≈ 197 位熵
+  // 拒绝采样：只用 <216 的字节取模（216=3×72），消除 mod 偏差
+  const C = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!#$%&*+-_=?~^@/;';
+  const b = randBytes(96);
   let s = '';
-  const b = randBytes(8);
-  for (let i = 0; i < 8; i++) s += C[b[i] % C.length];
+  for (let i = 0; i < b.length && s.length < 32; i++) {
+    if (b[i] >= 216) continue;
+    s += C[b[i] % 72];
+  }
   return s;
 }
 
@@ -3596,8 +3602,8 @@ $('btn-ni-gen').onclick = function () {
 };
 
 $('btn-ni-join-submit').onclick = function () {
-  const room = ($('ni-room').value || '').trim().toUpperCase();
-  if (!/^[A-Z0-9]{8}$/.test(room)) { toast('房间码应为 8 位字母数字'); return; }
+  const room = ($('ni-room').value || '').trim();
+  if (!/^[A-HJ-NP-Za-km-np-z2-9!#$%&*+\-_=?~^@\/;]{32}$/.test(room)) { toast('房间码应为 32 位（大小写字母+数字+符号）'); return; }
   if (session) { try { if (session.ws) session.ws.close(); } catch (e) {} }
   nostrInitSession('responder', room);
   setStatus('ni-status2', '正在连接公共中继…');
