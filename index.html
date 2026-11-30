@@ -2860,8 +2860,13 @@ function destroyMessage(i) {
 
 function sendBye() {
   // 主动告知对端会话结束，让对端立即焚毁，不必等心跳超时
+  // 跳过签名身份冷却，保证 bye 一定发出；且不立即关 socket，让缓冲有时间 flush
   try {
-    if (session && session.opened && session.nostr && session.nostr.socks.length) nostrPublishHandshake({ t: 'bye' });
+    if (session && session.opened && session.nostr && session.nostr.socks.length) {
+      nostrPublishSigned(JSON.stringify({ t: 'bye' }), true);
+      const socks = session.nostr.socks.slice();
+      setTimeout(function () { for (const w of socks) { try { w.close(); } catch (e) {} } }, 400);
+    }
   } catch (e) {}
 }
 
@@ -2899,17 +2904,22 @@ function wipeAll() {
 }
 
 function onPeerGone() {
+  if (!session) return; // 已被清理或重复触发
   sendBye();
-  wipeAll();
-  toast('连接已断开，聊天内容已双向焚毁', 5000);
-  showScreen('scr-home');
+  setTimeout(function () {
+    wipeAll();
+    toast('连接已断开，聊天内容已双向焚毁', 5000);
+    showScreen('scr-home');
+  }, 350);
 }
 
 $('btn-wipe').onclick = function () {
   sendBye();
-  wipeAll();
-  toast('已断开连接，两端内容均已焚毁');
-  showScreen('scr-home');
+  setTimeout(function () {
+    wipeAll();
+    toast('已断开连接，两端内容均已焚毁');
+    showScreen('scr-home');
+  }, 350);
 };
 
 window.addEventListener('beforeunload', function () { try { sendBye(); wipeAll(); } catch (e) {} });
@@ -2922,10 +2932,7 @@ function startHeartbeat() {
   hbTimer = setInterval(function () {
     if (!session || !session.opened || !session.nostr) { clearInterval(hbTimer); hbTimer = null; return; }
     try { nostrPublishHandshake({ t: 'ping' }); } catch (e) {}
-    if (Date.now() - session.nostr.lastPeerPing > 60000) {
-      try { nostrPublishHandshake({ t: 'bye' }); } catch (e) {}
-      onPeerGone();
-    }
+    if (Date.now() - session.nostr.lastPeerPing > 60000) onPeerGone();
   }, 10000);
 }
 // PWA：仅 HTTPS 页面注册 Service Worker（本地 file:// 打开或自签证书下失败均无碍）
@@ -3563,12 +3570,12 @@ function nostrBroadcast(ev) {
   }
 }
 
-function nostrPublishSigned(content) {
+function nostrPublishSigned(content, skipCooldown) {
   // 用下一个冷却就绪的身份签名并广播，挂 pending 等待自己订阅回读确认
   const ns = session.nostr;
   const now = Date.now();
   const idx = ns.nextIdx;
-  if (now - ns.lastUsed[idx] < NOSTR_COOLDOWN) return false;
+  if (!skipCooldown && now - ns.lastUsed[idx] < NOSTR_COOLDOWN) return false;
   ns.lastUsed[idx] = now;
   ns.nextIdx = (idx + 1) % NOSTR_POOL_SIZE;
   const ev = nostrSignEvent(ns.pool[idx], NOSTR_KIND, [['d', session.room]], content);
