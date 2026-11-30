@@ -2781,13 +2781,25 @@ function openChat() {
 function handleConfirm() {
   if (!session) return;
   if (session.role === 'responder') {
-    // 收到发起方挑战：回发确认回包并直接开聊
+    // 每次收到挑战都回发回包（幂等，挑战可能因中继丢包而重发）
     sendMessage({ type: 'confirm' });
     openChat();
   } else {
     // 发起方：当前候选 answer 的密钥派生验证通过，锁定该对端
     openChat();
   }
+}
+
+let confirmRetry = null;
+function startConfirmRetry() {
+  // 发起方：中继丢包容错。每 3s 重发挑战，直到收到回包开聊；60s 后放弃
+  if (confirmRetry) clearInterval(confirmRetry);
+  let n = 0;
+  confirmRetry = setInterval(function () {
+    if (!session || session.opened) { clearInterval(confirmRetry); confirmRetry = null; return; }
+    if (++n > 20) { clearInterval(confirmRetry); confirmRetry = null; toast('密钥验证超时，请重新发起会话', 5000); return; }
+    sendMessage({ type: 'confirm' });
+  }, 3000);
 }
 
 let viewUrl = null;
@@ -2858,6 +2870,7 @@ function wipeAll() {
   closing = true;
   closeView();
   if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
+  if (confirmRetry) { clearInterval(confirmRetry); confirmRetry = null; }
   for (let i = messages.length - 1; i >= 0; i--) destroyMessage(i);
   recv.clear();
   outMsg.clear();
@@ -3420,6 +3433,7 @@ function relayOnAnswer(msg) {
       await finalizeCrypto();
       setStatus('ni-status', '已配对，正在验证密钥…');
       sendMessage({ type: 'confirm' });
+      startConfirmRetry();
     } catch (e) {
       console.error(e);
       toast('应答包无效，继续等待正确对端…', 4000);
