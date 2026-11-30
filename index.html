@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>加密聊天</title>
+<title>精神卫生中心</title>
 <style>* { box-sizing:border-box; margin:0; padding:0; }
 :root {
   --bg-l:#eafbff; --bg-m:#c9efff; --bg-s:#aedfff;
@@ -184,56 +184,56 @@ textarea { min-height:76px; }
 <div id="app">
 
 <section id="scr-home" class="screen active">
-  <div class="logo"><img src="icon-192.png" alt="奶龙加密聊天"></div>
-  <h1>加密聊天</h1>
+  <div class="logo"><img src="icon-192.png" alt="精神卫生中心"></div>
+  <h1>精神卫生中心</h1>
   <div class="note">
-    ① 发起方生成 32 位房间码发给对方<br>
-    ② 对方输入房间码加入<br>
-    ③ 房间码混入会话密钥，配对成功直接开聊，断开即焚
+    ① 坐诊专家开具 32 位处方，发给病友<br>
+    ② 病友输入处方号，挂号入院<br>
+    ③ 药到病除，说过的胡话断线即忘
   </div>
-  <button id="btn-ni-init" class="btn primary">发起会话</button>
-  <button id="btn-ni-join" class="btn">加入会话</button>
+  <button id="btn-ni-init" class="btn primary">专家坐诊</button>
+  <button id="btn-ni-join" class="btn">精神状态评估</button>
 </section>
 
 <section id="scr-ni-init" class="screen">
-  <h2>发起会话</h2>
-  <button id="btn-ni-gen" class="btn primary">生成房间码并连接</button>
+  <h2>专家坐诊</h2>
+  <button id="btn-ni-gen" class="btn primary">开具处方并开诊</button>
   <div id="ni-code-out" class="hidden">
-    <p class="hint">把房间码发给对方（对方选「加入会话」）：</p>
+    <p class="hint">把处方号发给病友（对方点「精神状态评估」）：</p>
     <div class="row">
       <input id="ni-code" type="text" readonly>
-      <button id="btn-ni-copy" class="btn small">复制房间码</button>
+      <button id="btn-ni-copy" class="btn small">复制处方号</button>
     </div>
   </div>
-  <p class="hint" id="ni-status">点击上方按钮开始</p>
-  <div class="note">提示：视频单条限 8MB、图片限 5MB、文件限 10MB。每个密文事件带 20 分钟过期标签，支持的中继到期自动删除。</div>
+  <p class="hint" id="ni-status">点击上方按钮，开始今日诊疗</p>
+  <div class="note">温馨提示：单次诊疗限发作录像 8MB、病情照片 5MB、病历 10MB。处方 20 分钟后自动作废，请勿拖延病情。</div>
 </section>
 
 <section id="scr-ni-join" class="screen">
-  <h2>加入会话</h2>
-  <p class="hint">输入对方发来的 32 位房间码（建议直接复制粘贴，区分大小写），通过公共中继完成配对。</p>
+  <h2>精神状态评估</h2>
+  <p class="hint">输入主治医师开具的 32 位处方号（建议直接复制粘贴，区分大小写），评估通过后立即入院。</p>
   <div class="field">
-    <label>房间码</label>
-    <input id="ni-room" type="text" placeholder="32位房间码" maxlength="32" autocapitalize="off" spellcheck="false">
+    <label>处方号</label>
+    <input id="ni-room" type="text" placeholder="32位处方号" maxlength="32" autocapitalize="off" spellcheck="false">
   </div>
-  <button id="btn-ni-join-submit" class="btn primary">加入房间</button>
+  <button id="btn-ni-join-submit" class="btn primary">接受治疗</button>
   <p class="hint" id="ni-status2"></p>
 </section>
 
 <section id="scr-chat" class="screen">
   <header class="chat-head">
     <span class="dot" id="net-dot"></span>
-    <span class="fp-ok-badge">✓ 已连接</span>
-    <button id="btn-wipe" class="btn small danger">断开并焚毁</button>
+    <span class="fp-ok-badge">✓ 治疗中</span>
+    <button id="btn-wipe" class="btn small danger">办理出院</button>
   </header>
   <div id="msgs" class="msgs"></div>
   <div class="composer">
-    <textarea id="txt" rows="1" placeholder="输入消息…（断开即焚，Enter 发送）" spellcheck="false"></textarea>
+    <textarea id="txt" rows="1" placeholder="说点胡话…（出院即忘，Enter 发送）" spellcheck="false"></textarea>
     <div class="row">
-      <button id="btn-img" class="btn small">📷 图片</button>
-      <button id="btn-vid" class="btn small">🎬 视频</button>
-      <button id="btn-file" class="btn small">📎 文件</button>
-      <button id="btn-send" class="btn small primary">发送</button>
+      <button id="btn-img" class="btn small">📷 病情照片</button>
+      <button id="btn-vid" class="btn small">🎬 发作录像</button>
+      <button id="btn-file" class="btn small">📎 病历</button>
+      <button id="btn-send" class="btn small primary">喂药</button>
     </div>
   </div>
   <input type="file" id="file-img" accept="image/*" class="hidden">
@@ -2797,7 +2797,7 @@ function startConfirmRetry() {
   let n = 0;
   confirmRetry = setInterval(function () {
     if (!session || session.opened) { clearInterval(confirmRetry); confirmRetry = null; return; }
-    if (++n > 20) { clearInterval(confirmRetry); confirmRetry = null; toast('密钥验证超时，请重新发起会话', 5000); return; }
+    if (++n > 20) { clearInterval(confirmRetry); confirmRetry = null; toast('诊疗超时，请重新挂号就诊', 5000); return; }
     sendMessage({ type: 'confirm' });
   }, 3000);
 }
@@ -2905,7 +2905,7 @@ function onPeerGone() {
   sendBye();
   setTimeout(function () {
     wipeAll();
-    toast('连接已断开，聊天内容已双向焚毁', 5000);
+    toast('治疗中断，双方记忆已双向清除', 5000);
     showScreen('scr-home');
   }, 350);
 }
@@ -2914,7 +2914,7 @@ $('btn-wipe').onclick = function () {
   sendBye();
   setTimeout(function () {
     wipeAll();
-    toast('已断开连接，两端内容均已焚毁');
+    toast('已办理出院，双方记忆均已清除');
     showScreen('scr-home');
   }, 350);
 };
@@ -2941,7 +2941,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 let pumping = false;
 
 async function sendMessage(payload) {
-  if (!session || !transportOpen()) { toast('尚未建立连接'); return; }
+  if (!session || !transportOpen()) { toast('尚未入院'); return; }
   const mid = randBytes(16);
   const data = payload.bytes || new Uint8Array(0);
   const total = Math.ceil(data.length / CHUNK) + 1;
@@ -2985,7 +2985,7 @@ async function pumpSend() {
     }
   } catch (e) {
     console.error(e);
-    toast('发送失败：' + e.message, 5000);
+    toast('喂药失败：' + e.message, 5000);
   }
   pumping = false;
 }
@@ -3008,13 +3008,13 @@ function onOutProgress(mid, bytes, idx, total) {
 function addOutgoing(payload, ctrl, mid) {
   const wrap = document.createElement('div');
   wrap.className = 'msg me';
-  wrap.innerHTML = '<div class="bubble"></div><div class="cd">断开即焚</div>';
+  wrap.innerHTML = '<div class="bubble"></div><div class="cd">出院即忘</div>';
   const holder = wrap.querySelector('.bubble');
   const item = { kind: payload.type, el: wrap, url: null, sentBytes: 0, totalBytes: ctrl.size, holder: holder, bar: null, state: null, source: payload.bytes };
   if (payload.type === 'text') {
     holder.textContent = payload.text;
   } else {
-    holder.innerHTML = '<div class="prog"><div></div></div><div class="pstate">准备发送…</div>';
+    holder.innerHTML = '<div class="prog"><div></div></div><div class="pstate">准备投喂…</div>';
     item.bar = holder.querySelector('.prog > div');
     item.state = holder.querySelector('.pstate');
     const blob = new Blob([payload.bytes], { type: payload.mime || '' });
@@ -3026,7 +3026,7 @@ function addOutgoing(payload, ctrl, mid) {
       im.src = item.url;
       box.appendChild(im);
     } else if (payload.type === 'file') {
-      box.appendChild(makeFileCard(payload.name || '文件', payload.bytes.length, null));
+      box.appendChild(makeFileCard(payload.name || '病历', payload.bytes.length, null));
     } else {
       const v = document.createElement('video');
       v.className = 'm';
@@ -3081,7 +3081,7 @@ async function onChannelMessage(u8) {
 function renderPlaceholder(st) {
   const wrap = document.createElement('div');
   wrap.className = 'msg peer';
-  wrap.innerHTML = '<div class="bubble"></div><div class="cd">断开即焚</div>';
+  wrap.innerHTML = '<div class="bubble"></div><div class="cd">出院即忘</div>';
   st.el = wrap;
   st.holder = wrap.querySelector('.bubble');
   $('msgs').appendChild(wrap);
@@ -3136,7 +3136,7 @@ function finalizeIncoming(st) {
       im.src = url;
       box.appendChild(im);
     } else if (c.type === 'file') {
-      box.appendChild(makeFileCard(c.name || '文件', c.size, url));
+      box.appendChild(makeFileCard(c.name || '病历', c.size, url));
     } else {
       const v = document.createElement('video');
       v.className = 'm';
@@ -3159,7 +3159,7 @@ setInterval(function () {
     if (now - st.lastAt > 90000) {
       recv.delete(k);
       if (st.el && st.el.parentNode) st.el.remove();
-      toast('有一条消息传输不完整，已丢弃（网络原因）', 5000);
+      toast('有一条胡话传输不完整，已被院方没收（网络原因）', 5000);
     }
   }
 }, 10000);
@@ -3196,13 +3196,13 @@ $('file-any').onchange = function (e) {
 };
 
 async function handleImage(file) {
-  if (file.size > 5 * 1024 * 1024) { toast('图片限 5MB，请压缩后重试'); return; }
+  if (file.size > 5 * 1024 * 1024) { toast('病情照片限 5MB，请压缩后重试'); return; }
   try {
     const url = URL.createObjectURL(file);
     const img = await new Promise(function (res, rej) {
       const im = new Image();
       im.onload = function () { res(im); };
-      im.onerror = function () { rej(new Error('图片无法读取')); };
+      im.onerror = function () { rej(new Error('病情照片无法读取')); };
       im.src = url;
     });
     URL.revokeObjectURL(url);
@@ -3229,12 +3229,12 @@ async function handleImage(file) {
     await sendMessage({ type: 'image', bytes: new Uint8Array(ab), mime: blob.type, name: file.name, thumb: thumb });
   } catch (e) {
     console.error(e);
-    toast('图片处理失败：' + e.message, 5000);
+    toast('病情照片处理失败：' + e.message, 5000);
   }
 }
 
 async function handleVideo(file) {
-  if (file.size > 8 * 1024 * 1024) { toast('视频限 8MB，请压缩后重试'); return; }
+  if (file.size > 8 * 1024 * 1024) { toast('发作录像限 8MB，请压缩后重试'); return; }
   try {
     let thumb = null;
     try {
@@ -3245,7 +3245,7 @@ async function handleVideo(file) {
       v.src = vurl;
       await new Promise(function (res, rej) {
         v.onloadeddata = res;
-        v.onerror = function () { rej(new Error('视频无法读取')); };
+        v.onerror = function () { rej(new Error('发作录像无法读取')); };
         setTimeout(res, 3000);
       });
       try {
@@ -3263,7 +3263,7 @@ async function handleVideo(file) {
     await sendMessage({ type: 'video', bytes: new Uint8Array(ab), mime: file.type || 'video/mp4', name: file.name, thumb: thumb });
   } catch (e) {
     console.error(e);
-    toast('视频读取失败：' + e.message, 5000);
+    toast('发作录像读取失败：' + e.message, 5000);
   }
 }
 
@@ -3303,18 +3303,18 @@ function makeFileCard(name, size, url) {
 }
 
 async function handleFile(file) {
-  if (file.size > 10 * 1024 * 1024) { toast('文件限 10MB'); return; }
+  if (file.size > 10 * 1024 * 1024) { toast('病历限 10MB'); return; }
   try {
     const ab = await file.arrayBuffer();
     await sendMessage({ type: 'file', bytes: new Uint8Array(ab), mime: file.type || 'application/octet-stream', name: file.name });
   } catch (e) {
     console.error(e);
-    toast('文件读取失败：' + e.message, 5000);
+    toast('病历读取失败：' + e.message, 5000);
   }
 }
 
 function renderQR(text, canvas) {
-  if (text.length > 2200) { toast('内容过长，请改用复制'); return false; }
+  if (text.length > 2200) { toast('胡话太长，护士会没收的'); return false; }
   let qr = null;
   for (let v = 1; v <= 40; v++) {
     const q = qrcode(v, 'M');
@@ -3409,10 +3409,10 @@ function relayOnOffer(msg) {
       const outMsg = { t: 'answer', h: ans, np: session.nostr.poolPks };
       relaySendJson(outMsg);
       await finalizeCrypto();
-      setStatus('ni-status2', '已配对，正在验证密钥…');
+      setStatus('ni-status2', '已挂号，正在配药…');
     } catch (e) {
       console.error(e);
-      toast('握手包无效：' + e.message, 5000);
+      toast('处方笺无效：' + e.message, 5000);
       wipeAll();
       showScreen('scr-home');
     }
@@ -3431,13 +3431,13 @@ function relayOnAnswer(msg) {
       outQ.length = 0;
       recv.clear();
       await finalizeCrypto();
-      setStatus('ni-status', '已配对，正在验证密钥…');
+      setStatus('ni-status', '已挂号，正在配药…');
       sendMessage({ type: 'confirm' });
       startConfirmRetry();
     } catch (e) {
       console.error(e);
-      toast('应答包无效，继续等待正确对端…', 4000);
-      setStatus('ni-status', '已连上公共中继，等待对方加入…');
+      toast('回执无效，继续等待正确病友…', 4000);
+      setStatus('ni-status', '已连上公共疗区，等待病友挂号…');
       // 可能是抢线者发的假应答：保持等待，真对端的 answer 到达后继续验证
     }
   })();
@@ -3534,10 +3534,10 @@ function nostrOnConnected() {
       session.pubRaw = kp.pubRaw;
       const blob = await compressJSON({ v: 1, t: 'offer', k: b64u.enc(kp.pubRaw), s: '' });
       nostrPublishHandshake({ t: 'offer', h: blob, np: session.nostr.poolPks });
-      setStatus('ni-status', '已连上公共中继，等待对方加入…');
+      setStatus('ni-status', '已连上公共疗区，等待病友挂号…');
     } catch (e) {
       console.error(e);
-      toast('生成握手包失败：' + e.message, 5000);
+      toast('开具处方笺失败：' + e.message, 5000);
       wipeAll();
       showScreen('scr-home');
     }
@@ -3576,7 +3576,7 @@ function nostrConnect() {
         session.nostr.offerSent = true;
         nostrOnConnected();
       } else if (role === 'responder') {
-        setStatus('ni-status2', '已连上公共中继，等待对方发起…');
+        setStatus('ni-status2', '已连上公共疗区，等待坐诊专家…');
       }
     };
     ws.onmessage = function (e) { nostrOnMessage(e.data); };
@@ -3710,16 +3710,16 @@ $('btn-ni-gen').onclick = function () {
   nostrInitSession('initiator', room);
   $('ni-code').value = room;
   $('ni-code-out').classList.remove('hidden');
-  setStatus('ni-status', '正在连接公共中继…');
+  setStatus('ni-status', '正在接入公共疗区…');
   nostrConnect();
 };
 
 $('btn-ni-join-submit').onclick = function () {
   const room = ($('ni-room').value || '').trim();
-  if (!/^[A-HJ-NP-Za-km-np-z2-9!#$%&*+\-_=?~^@\/;]{32}$/.test(room)) { toast('房间码应为 32 位（大小写字母+数字+符号）'); return; }
+  if (!/^[A-HJ-NP-Za-km-np-z2-9!#$%&*+\-_=?~^@\/;]{32}$/.test(room)) { toast('处方号应为 32 位（大小写字母+数字+符号）'); return; }
   if (session) { try { if (session.ws) session.ws.close(); } catch (e) {} }
   nostrInitSession('responder', room);
-  setStatus('ni-status2', '正在连接公共中继…');
+  setStatus('ni-status2', '正在接入公共疗区…');
   nostrConnect();
 };
 
