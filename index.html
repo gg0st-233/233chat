@@ -3349,6 +3349,7 @@ const NOSTR_KIND = 20078;
 const NOSTR_POOL_SIZE = 12;
 const NOSTR_BATCH = 3;
 const NOSTR_COOLDOWN = 1200;
+const NOSTR_EXPIRY = 1200; // NIP-40：事件过期时间 = 发布时刻 +20 分钟，relay 到期自动删除密文（防无限期留存）
 
 function nostrBytesToHex(u8) { let s = ''; for (let i = 0; i < u8.length; i++) s += (u8[i] < 16 ? '0' : '') + u8[i].toString(16); return s; }
 function nostrHexToBytes(h) { const r = new Uint8Array(h.length / 2); for (let i = 0; i < r.length; i++) r[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16); return r; }
@@ -3360,6 +3361,7 @@ function nostrMakeIdentity() {
 }
 
 function nostrSignEvent(ident, kind, tags, content) {
+  tags = tags.concat([['expiration', String(Math.floor(Date.now() / 1000) + NOSTR_EXPIRY)]]);
   const ev = [0, ident.pk, Math.floor(Date.now() / 1000), kind, tags, content];
   const ser = JSON.stringify(ev);
   const id = nostrBytesToHex(__nobleSecp.sha256(new TextEncoder().encode(ser)));
