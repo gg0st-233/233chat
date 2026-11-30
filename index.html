@@ -189,7 +189,7 @@ textarea { min-height:76px; }
   <div class="note">
     ① 发起方生成 32 位房间码发给对方<br>
     ② 对方输入房间码加入<br>
-    ③ 双方比对 16 位指纹一致后开聊，消息 5 分钟即焚
+    ③ 双方比对 16 位指纹一致后开聊，断开连接即双向焚毁
   </div>
   <button id="btn-ni-init" class="btn primary">发起会话</button>
   <button id="btn-ni-join" class="btn">加入会话</button>
@@ -242,11 +242,11 @@ textarea { min-height:76px; }
     <span class="dot" id="net-dot"></span>
     <span class="fp-mini" id="fp-mini"></span>
     <span class="fp-ok-badge hidden" id="fp-ok-badge">✓ 指纹已核对</span>
-    <button id="btn-wipe" class="btn small danger">立即清空</button>
+    <button id="btn-wipe" class="btn small danger">断开并焚毁</button>
   </header>
   <div id="msgs" class="msgs"></div>
   <div class="composer">
-    <textarea id="txt" rows="1" placeholder="输入消息…（每条 5 分钟即焚）" spellcheck="false"></textarea>
+    <textarea id="txt" rows="1" placeholder="输入消息…（断开即焚，Enter 发送）" spellcheck="false"></textarea>
     <div class="row">
       <button id="btn-img" class="btn small">📷 图片</button>
       <button id="btn-vid" class="btn small">🎬 视频</button>
@@ -2588,7 +2588,6 @@ var qrcode = function() {
 (function () {
 const $ = function (id) { return document.getElementById(id); };
 const CHUNK = 16 * 1024;
-const BURN_MS = 5 * 60 * 1000;
 
 const te = new TextEncoder();
 const td = new TextDecoder();
@@ -2798,6 +2797,7 @@ async function finalizeCrypto() {
 $('btn-fp-ok').onclick = function () {
   session.fpVerified = true;
   $('fp-ok-badge').classList.remove('hidden');
+  startHeartbeat();
   showScreen('scr-chat');
 };
 $('btn-fp-no').onclick = function () {
@@ -2858,9 +2858,17 @@ function destroyMessage(i) {
   if (m.el && m.el.parentNode) m.el.remove();
 }
 
+function sendBye() {
+  // 主动告知对端会话结束，让对端立即焚毁，不必等心跳超时
+  try {
+    if (session && session.opened && session.nostr && session.nostr.socks.length) nostrPublishHandshake({ t: 'bye' });
+  } catch (e) {}
+}
+
 function wipeAll() {
   closing = true;
   closeView();
+  if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
   for (let i = messages.length - 1; i >= 0; i--) destroyMessage(i);
   recv.clear();
   outMsg.clear();
@@ -2891,18 +2899,35 @@ function wipeAll() {
 }
 
 function onPeerGone() {
+  sendBye();
   wipeAll();
-  toast('连接已断开，会话已销毁', 5000);
+  toast('连接已断开，聊天内容已双向焚毁', 5000);
   showScreen('scr-home');
 }
 
 $('btn-wipe').onclick = function () {
+  sendBye();
   wipeAll();
-  toast('已全部清空，会话结束');
+  toast('已断开连接，两端内容均已焚毁');
   showScreen('scr-home');
 };
 
-window.addEventListener('beforeunload', function () { try { wipeAll(); } catch (e) {} });
+window.addEventListener('beforeunload', function () { try { sendBye(); wipeAll(); } catch (e) {} });
+
+let hbTimer = null;
+function startHeartbeat() {
+  // 断连即焚：每 10s 发一次心跳，60s 内收不到对端心跳判定对方已离线 → 双向焚毁
+  if (hbTimer) clearInterval(hbTimer);
+  session.nostr.lastPeerPing = Date.now();
+  hbTimer = setInterval(function () {
+    if (!session || !session.opened || !session.nostr) { clearInterval(hbTimer); hbTimer = null; return; }
+    try { nostrPublishHandshake({ t: 'ping' }); } catch (e) {}
+    if (Date.now() - session.nostr.lastPeerPing > 60000) {
+      try { nostrPublishHandshake({ t: 'bye' }); } catch (e) {}
+      onPeerGone();
+    }
+  }, 10000);
+}
 // PWA：仅 HTTPS 页面注册 Service Worker（本地 file:// 打开或自签证书下失败均无碍）
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', function () {
@@ -2971,20 +2996,18 @@ function onOutProgress(mid, bytes, idx, total) {
     m.bar.style.width = Math.min(100, Math.round(m.sentBytes / m.totalBytes * 100)) + '%';
   }
   if (idx >= total - 1) {
-    m.expiresAt = Date.now() + BURN_MS;
     if (m.state) m.state.textContent = '';
     if (m.source) m.source = null;
     outMsg.delete(key);
-    updateCountdowns();
   }
 }
 
 function addOutgoing(payload, ctrl, mid) {
   const wrap = document.createElement('div');
   wrap.className = 'msg me';
-  wrap.innerHTML = '<div class="bubble"></div><div class="cd hidden"></div>';
+  wrap.innerHTML = '<div class="bubble"></div><div class="cd">断开即焚</div>';
   const holder = wrap.querySelector('.bubble');
-  const item = { kind: payload.type, el: wrap, expiresAt: null, url: null, sentBytes: 0, totalBytes: ctrl.size, holder: holder, bar: null, state: null, source: payload.bytes };
+  const item = { kind: payload.type, el: wrap, url: null, sentBytes: 0, totalBytes: ctrl.size, holder: holder, bar: null, state: null, source: payload.bytes };
   if (payload.type === 'text') {
     holder.textContent = payload.text;
   } else {
@@ -3055,7 +3078,7 @@ async function onChannelMessage(u8) {
 function renderPlaceholder(st) {
   const wrap = document.createElement('div');
   wrap.className = 'msg peer';
-  wrap.innerHTML = '<div class="bubble"></div><div class="cd hidden"></div>';
+  wrap.innerHTML = '<div class="bubble"></div><div class="cd">断开即焚</div>';
   st.el = wrap;
   st.holder = wrap.querySelector('.bubble');
   $('msgs').appendChild(wrap);
@@ -3113,39 +3136,11 @@ function finalizeIncoming(st) {
     }
     holder.appendChild(box);
   }
-  const item = { kind: c.type, el: st.el, expiresAt: Date.now() + BURN_MS, url: st.url, holder: null, bar: null, state: null, source: null };
+  const item = { kind: c.type, el: st.el, url: st.url, holder: null, bar: null, state: null, source: null };
   messages.push(item);
   recv.delete(st.midStr);
-  updateCountdowns();
 }
 
-function sweepBurn() {
-  const now = Date.now();
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (m.expiresAt && now >= m.expiresAt) destroyMessage(i);
-  }
-}
-
-function updateCountdowns() {
-  const now = Date.now();
-  for (let i = 0; i < messages.length; i++) {
-    const m = messages[i];
-    const cdEl = m.el ? m.el.querySelector('.cd') : null;
-    if (!cdEl) continue;
-    if (!m.expiresAt) { cdEl.classList.add('hidden'); continue; }
-    const left = m.expiresAt - now;
-    if (left <= 0) continue;
-    const s = Math.ceil(left / 1000);
-    const mm = Math.floor(s / 60);
-    const ss = s % 60;
-    cdEl.classList.remove('hidden');
-    cdEl.textContent = '剩 ' + mm + ':' + (ss < 10 ? '0' + ss : ss) + ' 即焚';
-  }
-}
-
-setInterval(sweepBurn, 1000);
-setInterval(updateCountdowns, 1000);
 setInterval(function () {
   // 接收超时兜底：公共中继模式丢块不可恢复，90 秒收不全的消息丢弃
   const now = Date.now();
@@ -3166,7 +3161,8 @@ function sendTextNow() {
 }
 $('btn-send').onclick = sendTextNow;
 $('txt').addEventListener('keydown', function (e) {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendTextNow(); }
+  // Enter 直接发送；Shift+Enter 换行；中文输入法组合期间（isComposing/229）不触发
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); sendTextNow(); }
 });
 
 $('btn-img').onclick = function () { $('file-img').click(); };
@@ -3669,7 +3665,14 @@ function nostrOnEvent(ev) {
   if (ns.poolPks.indexOf(ev.pubkey) !== -1) { ns.pending.delete(ev.id); return; } // 自己事件的回读 = 确认已存储
   if (ns.peerPool) {
     if (ns.peerPool.indexOf(ev.pubkey) === -1) return;
-    if (ev.content && ev.content.slice(0, 5) === 'EC2N:') nostrHandleBlocks(ev.content);
+    if (ev.content && ev.content.slice(0, 5) === 'EC2N:') { nostrHandleBlocks(ev.content); }
+    else {
+      // 心跳与告别信号（明文，只含类型无内容）
+      let m = null;
+      try { m = JSON.parse(ev.content); } catch (e) {}
+      if (m && m.t === 'ping') { ns.lastPeerPing = Date.now(); }
+      else if (m && m.t === 'bye') { onPeerGone(); }
+    }
     return;
   }
   let m = null;
