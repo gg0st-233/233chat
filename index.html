@@ -39,6 +39,12 @@ textarea { min-height:76px; }
 .qr { background:#fff; padding:8px; border-radius:8px; width:min(340px,100%); height:auto; }
 .fp { font:700 22px/1.7 ui-monospace,Consolas,monospace; letter-spacing:2px; text-align:center; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 10px; word-break:break-all; user-select:all; }
 #ni-code { font-family:ui-monospace,Consolas,monospace; font-size:12px; word-break:break-all; }
+.fcard { display:flex; align-items:center; gap:10px; min-width:190px; max-width:260px; padding:4px 0; }
+.fcard .ficon { font-size:26px; flex:none; }
+.fcard .finfo { flex:1; overflow:hidden; }
+.fcard .fname { font-size:13px; font-weight:600; word-break:break-all; }
+.fcard .fsize { font-size:11px; color:var(--dim); margin-top:2px; }
+.fcard .fd { display:inline-block; margin-top:6px; font-size:12px; color:var(--acc); cursor:pointer; text-decoration:none; }
 .chat-head { display:flex; align-items:center; gap:10px; padding:10px 4px; border-bottom:1px solid var(--line); }
 .chat-head .btn { margin-left:auto; }
 .dot { width:10px; height:10px; border-radius:50%; background:#3fb950; flex:none; }
@@ -98,7 +104,7 @@ textarea { min-height:76px; }
     </div>
   </div>
   <p class="hint" id="ni-status">点击上方按钮开始</p>
-  <div class="note">提示：视频单条限 8MB、图片限 5MB。每个密文事件带 20 分钟过期标签，支持的中继到期自动删除。</div>
+  <div class="note">提示：视频单条限 8MB、图片限 5MB、文件限 10MB。每个密文事件带 20 分钟过期标签，支持的中继到期自动删除。</div>
 </section>
 
 <section id="scr-ni-join" class="screen">
@@ -142,11 +148,13 @@ textarea { min-height:76px; }
     <div class="row">
       <button id="btn-img" class="btn small">📷 图片</button>
       <button id="btn-vid" class="btn small">🎬 视频</button>
+      <button id="btn-file" class="btn small">📎 文件</button>
       <button id="btn-send" class="btn small primary">发送</button>
     </div>
   </div>
   <input type="file" id="file-img" accept="image/*" class="hidden">
   <input type="file" id="file-vid" accept="video/*" class="hidden">
+  <input type="file" id="file-any" class="hidden">
 </section>
 
 </div>
@@ -2889,6 +2897,8 @@ function addOutgoing(payload, ctrl, mid) {
       im.className = 'm';
       im.src = item.url;
       box.appendChild(im);
+    } else if (payload.type === 'file') {
+      box.appendChild(makeFileCard(payload.name || '文件', payload.bytes.length, null));
     } else {
       const v = document.createElement('video');
       v.className = 'm';
@@ -2989,6 +2999,8 @@ function finalizeIncoming(st) {
       im.className = 'm';
       im.src = url;
       box.appendChild(im);
+    } else if (c.type === 'file') {
+      box.appendChild(makeFileCard(c.name || '文件', c.size, url));
     } else {
       const v = document.createElement('video');
       v.className = 'm';
@@ -3057,6 +3069,7 @@ $('txt').addEventListener('keydown', function (e) {
 
 $('btn-img').onclick = function () { $('file-img').click(); };
 $('btn-vid').onclick = function () { $('file-vid').click(); };
+$('btn-file').onclick = function () { $('file-any').click(); };
 $('file-img').onchange = function (e) {
   const f = e.target.files[0];
   e.target.value = '';
@@ -3066,6 +3079,11 @@ $('file-vid').onchange = function (e) {
   const f = e.target.files[0];
   e.target.value = '';
   if (f) handleVideo(f);
+};
+$('file-any').onchange = function (e) {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (f) handleFile(f);
 };
 
 async function handleImage(file) {
@@ -3137,6 +3155,52 @@ async function handleVideo(file) {
   } catch (e) {
     console.error(e);
     toast('视频读取失败：' + e.message, 5000);
+  }
+}
+
+function fmtSize(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+  return (n / 1048576).toFixed(1) + ' MB';
+}
+
+function makeFileCard(name, size, url) {
+  const card = document.createElement('div');
+  card.className = 'fcard';
+  const ic = document.createElement('span');
+  ic.className = 'ficon';
+  ic.textContent = '📎';
+  const info = document.createElement('div');
+  info.className = 'finfo';
+  const nm = document.createElement('div');
+  nm.className = 'fname';
+  nm.textContent = name;
+  const sz = document.createElement('div');
+  sz.className = 'fsize';
+  sz.textContent = fmtSize(size);
+  info.appendChild(nm);
+  info.appendChild(sz);
+  card.appendChild(ic);
+  card.appendChild(info);
+  if (url) {
+    const dl = document.createElement('a');
+    dl.className = 'fd';
+    dl.textContent = '⬇ 下载';
+    dl.href = url;
+    dl.download = name;
+    info.appendChild(dl);
+  }
+  return card;
+}
+
+async function handleFile(file) {
+  if (file.size > 10 * 1024 * 1024) { toast('文件限 10MB'); return; }
+  try {
+    const ab = await file.arrayBuffer();
+    await sendMessage({ type: 'file', bytes: new Uint8Array(ab), mime: file.type || 'application/octet-stream', name: file.name });
+  } catch (e) {
+    console.error(e);
+    toast('文件读取失败：' + e.message, 5000);
   }
 }
 
