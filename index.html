@@ -189,7 +189,7 @@ textarea { min-height:76px; }
   <div class="note">
     ① 发起方生成 32 位房间码发给对方<br>
     ② 对方输入房间码加入<br>
-    ③ 双方比对 16 位指纹一致后开聊，断开连接即双向焚毁
+    ③ 房间码混入会话密钥，配对成功直接开聊，断开即焚
   </div>
   <button id="btn-ni-init" class="btn primary">发起会话</button>
   <button id="btn-ni-join" class="btn">加入会话</button>
@@ -220,28 +220,10 @@ textarea { min-height:76px; }
   <p class="hint" id="ni-status2"></p>
 </section>
 
-<section id="scr-fingerprint" class="screen">
-  <h2>身份核对</h2>
-  <p class="hint">请通过其他通讯工具向对方核对下面的 16 位指纹：</p>
-  <div id="fp" class="fp"></div>
-  <p class="hint">两端指纹必须完全一致才能继续。不一致说明连接可能被劫持。</p>
-  <div class="row">
-    <button id="btn-fp-qr-show" class="btn small">▣ 显示指纹二维码</button>
-    <button id="btn-fp-scan" class="btn small">📷 扫码核对对方指纹</button>
-  </div>
-  <canvas id="fp-qr" class="qr hidden"></canvas>
-  <p class="fp-scan-status" id="fp-scan-status"></p>
-  <div class="row">
-    <button id="btn-fp-ok" class="btn primary">一致，进入聊天</button>
-    <button id="btn-fp-no" class="btn danger">不一致，中止</button>
-  </div>
-</section>
-
 <section id="scr-chat" class="screen">
   <header class="chat-head">
     <span class="dot" id="net-dot"></span>
-    <span class="fp-mini" id="fp-mini"></span>
-    <span class="fp-ok-badge hidden" id="fp-ok-badge">✓ 指纹已核对</span>
+    <span class="fp-ok-badge">✓ 已连接</span>
     <button id="btn-wipe" class="btn small danger">断开并焚毁</button>
   </header>
   <div id="msgs" class="msgs"></div>
@@ -261,10 +243,6 @@ textarea { min-height:76px; }
 
 </div>
 <div id="toast" class="hidden"></div>
-<div id="scan-panel" class="hidden">
-  <video id="scan-video" playsinline muted></video>
-  <button id="btn-scan-cancel" class="btn danger">取消扫码</button>
-</div>
 <div id="view-panel" class="hidden">
   <img id="view-img" class="hidden">
   <video id="view-vid" class="hidden" controls playsinline></video>
@@ -2707,8 +2685,10 @@ async function deriveShared(kp, peerPubRaw) {
 
 async function deriveSessionKey(sharedRaw) {
   const hkdfBase = await crypto.subtle.importKey('raw', sharedRaw, 'HKDF', false, ['deriveBits']);
+  // 房间码混入 HKDF info 作 PSK：没有房间码的攻击者即使抢到 ECDH 也会派生失败
+  const info = concat([utf8.enc('encchat-session-v1:'), utf8.enc(session.room)]);
   const okm = await crypto.subtle.deriveBits(
-    { name: 'HKDF', hash: 'SHA-256', salt: utf8.enc('encchat-hkdf-salt-v1'), info: utf8.enc('encchat-session-v1') },
+    { name: 'HKDF', hash: 'SHA-256', salt: utf8.enc('encchat-hkdf-salt-v1'), info: info },
     hkdfBase, 256);
   return crypto.subtle.importKey('raw', okm, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }
@@ -2788,23 +2768,27 @@ function formatFp(fp) {
 async function finalizeCrypto() {
   const shared = await deriveShared(session.kp, session.peerPubRaw);
   session.key = await deriveSessionKey(shared);
-  let aPub, bPub;
-  if (session.role === 'initiator') { aPub = session.pubRaw; bPub = session.peerPubRaw; }
-  else { aPub = session.peerPubRaw; bPub = session.pubRaw; }
-  session.fp = await computeFingerprint(aPub, bPub);
 }
 
-$('btn-fp-ok').onclick = function () {
-  session.fpVerified = true;
-  $('fp-ok-badge').classList.remove('hidden');
+function openChat() {
+  if (session.opened) return;
+  session.opened = true;
   startHeartbeat();
   showScreen('scr-chat');
-};
-$('btn-fp-no').onclick = function () {
-  wipeAll();
-  toast('会话已中止并销毁');
-  showScreen('scr-home');
-};
+}
+
+// 密钥确认：房间码 PSK 决定会话密钥。能成功解密 confirm 回包 = 双方持有同一房间码 = 无中间人
+function handleConfirm() {
+  if (!session) return;
+  if (session.role === 'responder') {
+    // 收到发起方挑战：回发确认回包并直接开聊
+    sendMessage({ type: 'confirm' });
+    openChat();
+  } else {
+    // 发起方：当前候选 answer 的密钥派生验证通过，锁定该对端
+    openChat();
+  }
+}
 
 let viewUrl = null;
 function openView(src, kind) {
@@ -2944,17 +2928,16 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 let pumping = false;
 
 async function sendMessage(payload) {
-  if (!session || !session.opened || !transportOpen()) { toast('尚未建立连接'); return; }
-  if (!session.fpVerified) { toast('请先核对指纹再发送'); return; }
+  if (!session || !transportOpen()) { toast('尚未建立连接'); return; }
   const mid = randBytes(16);
-  const data = payload.bytes;
+  const data = payload.bytes || new Uint8Array(0);
   const total = Math.ceil(data.length / CHUNK) + 1;
   const ctrl = {
     t: 'ctrl', mid: b64u.enc(mid), type: payload.type, total: total,
     size: data.length, mime: payload.mime || '', name: payload.name || '',
     thumb: payload.thumb || null, text: payload.text || null
   };
-  addOutgoing(payload, ctrl, mid);
+  if (payload.type !== 'confirm') addOutgoing(payload, ctrl, mid);
   // ctrl 块固定 4KB：4字节长度前缀 + JSON + 随机填充，隐藏消息类型与文字长度
   const ctrlJson = utf8.enc(JSON.stringify(ctrl));
   const lenB = new Uint8Array(4);
@@ -3092,6 +3075,7 @@ function renderPlaceholder(st) {
   $('msgs').scrollTop = $('msgs').scrollHeight;
   const c = st.ctrl;
   if (c.type === 'text') return;
+  if (c.type === 'confirm') return; // 密钥确认包不显示气泡
   st.holder.innerHTML = '<div class="prog"><div></div></div><div class="pstate">接收中…</div>';
   st.bar = st.holder.querySelector('.prog > div');
   st.state = st.holder.querySelector('.pstate');
@@ -3116,6 +3100,13 @@ function finalizeIncoming(st) {
   holder.innerHTML = '';
   st.bar = null;
   st.state = null;
+  if (c.type === 'confirm') {
+    // 密钥确认包：能走到这里说明 AES-GCM 解密成功 = 双方房间码 PSK 一致
+    if (st.el && st.el.parentNode) st.el.remove();
+    recv.delete(st.midStr);
+    handleConfirm();
+    return;
+  }
   if (c.type === 'text') {
     holder.textContent = c.text;
   } else {
@@ -3363,66 +3354,6 @@ async function copyText(t) {
   ta.remove();
 }
 
-let scanState = null;
-function stopScan(msg) {
-  if (scanState) {
-    scanState.stopped = true;
-    if (scanState.stream) scanState.stream.getTracks().forEach(function (t) { t.stop(); });
-    scanState = null;
-  }
-  $('scan-panel').classList.add('hidden');
-  if (msg) toast(msg, 3000);
-}
-$('btn-fp-scan').onclick = function () { startScan('fp'); };
-$('btn-fp-qr-show').onclick = function () {
-  const c = $('fp-qr');
-  c.classList.remove('hidden');
-  if (!renderQR('EC1F:' + session.fp, c)) toast('二维码生成失败，请直接用文字核对');
-};
-$('btn-scan-cancel').onclick = function () { stopScan('已取消扫码'); };
-async function startScan(mode) {
-  if (!('BarcodeDetector' in window)) { toast('此浏览器不支持扫码，请手动核对'); return; }
-  const panel = $('scan-panel');
-  panel.classList.remove('hidden');
-  let stream = null;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-    const v = $('scan-video');
-    v.srcObject = stream;
-    await v.play();
-    const bd = new BarcodeDetector({ formats: ['qr_code'] });
-    const st = { stopped: false, stream: stream };
-    scanState = st;
-    const t0 = Date.now();
-    (async function loop() {
-      if (st.stopped) return;
-      if (Date.now() - t0 > 90000) { stopScan('扫码超时，请手动核对'); return; }
-      try {
-        const codes = await bd.detect(v);
-        for (let i = 0; i < codes.length; i++) {
-          const raw = codes[i].rawValue;
-          if (mode === 'fp' && raw.slice(0, 5) === 'EC1F:') {
-            const theirs = raw.slice(5);
-            stopScan();
-            const el = $('fp-scan-status');
-            if (theirs === session.fp) {
-              el.textContent = '✓ 扫码核验一致，对方指纹与你的完全相同，可放心进入聊天';
-              el.classList.remove('bad');
-            } else {
-              el.textContent = '✗ 指纹不一致！连接可能被劫持，请立即点「不一致，中止」';
-              el.classList.add('bad');
-            }
-            return;
-          }
-        }
-      } catch (e) {}
-      requestAnimationFrame(loop);
-    })();
-  } catch (e) {
-    stopScan('无法打开摄像头：' + e.message);
-  }
-}
-
 // ===== 传输抽象：唯一模式为公共中继（Nostr），握手经中继交换，消息密文存储转发 =====
 function transportOpen() {
   return !!session && session.mode === 'nostr' && session.nostr.socks.length > 0 && !!session.nostr.peerPool;
@@ -3450,20 +3381,9 @@ function genRoomCode() {
   return s;
 }
 
-function showFpAndOpen() {
-  session.opened = true;
-  $('fp-mini').textContent = session.fp;
-  $('fp').textContent = formatFp(session.fp);
-  $('fp-ok-badge').classList.add('hidden');
-  const st = $('fp-scan-status');
-  if (st) { st.textContent = ''; st.classList.remove('bad'); }
-  const qc = $('fp-qr');
-  if (qc) { qc.classList.add('hidden'); }
-  showScreen('scr-fingerprint');
-}
-
 function relayOnOffer(msg) {
   if (!session || session.role !== 'responder') return;
+  if (session.peerPubRaw) return; // 已应答过（offer 重传）
   (async function () {
     try {
       const obj = await decompressJSON(msg.h);
@@ -3476,8 +3396,7 @@ function relayOnOffer(msg) {
       const outMsg = { t: 'answer', h: ans, np: session.nostr.poolPks };
       relaySendJson(outMsg);
       await finalizeCrypto();
-      setStatus('ni-status2', '已配对，正在核对指纹…');
-      showFpAndOpen();
+      setStatus('ni-status2', '已配对，正在验证密钥…');
     } catch (e) {
       console.error(e);
       toast('握手包无效：' + e.message, 5000);
@@ -3491,17 +3410,21 @@ function relayOnAnswer(msg) {
   if (!session || session.role !== 'initiator') return;
   (async function () {
     try {
+      if (session.opened) return; // 已锁定对端
       const obj = await decompressJSON(msg.h);
       if (!obj || obj.t !== 'answer') throw new Error('不是应答包');
       session.peerPubRaw = b64u.dec(obj.k);
+      // 重置传输残留，切换到新候选
+      outQ.length = 0;
+      recv.clear();
       await finalizeCrypto();
-      setStatus('ni-status', '已配对，正在核对指纹…');
-      showFpAndOpen();
+      setStatus('ni-status', '已配对，正在验证密钥…');
+      sendMessage({ type: 'confirm' });
     } catch (e) {
       console.error(e);
-      toast('应答包无效：' + e.message, 5000);
-      wipeAll();
-      showScreen('scr-home');
+      toast('应答包无效，继续等待正确对端…', 4000);
+      setStatus('ni-status', '已连上公共中继，等待对方加入…');
+      // 可能是抢线者发的假应答：保持等待，真对端的 answer 到达后继续验证
     }
   })();
 }
