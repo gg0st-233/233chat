@@ -148,6 +148,15 @@ textarea { min-height:76px; }
 .prog { height:7px; background:rgba(255,255,255,.55); border-radius:4px; overflow:hidden; width:180px; margin:4px 0; box-shadow:inset 0 1px 2px rgba(0,0,0,.12); }
 .prog > div { height:100%; background:linear-gradient(90deg,#ff9ecb,#ff69b4); width:0; border-radius:4px; }
 .pstate { font-size:12px; color:var(--dim); font-weight:600; }
+/* 微信式传输进度：媒体上遮罩 + 圆形进度环 */
+.mwrap { position:relative; display:inline-block; line-height:0; }
+.mwrap .mask { position:absolute; inset:0; background:rgba(0,0,0,.45); border-radius:16px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; }
+.mwrap .ring { transform:rotate(-90deg); }
+.mwrap .ring .track { stroke:rgba(255,255,255,.35); }
+.mwrap .ring .fill { stroke:#fff; stroke-linecap:round; }
+.mwrap .pct { color:#fff; font-size:12px; font-weight:700; }
+.fprog { height:3px; background:rgba(0,0,0,.12); border-radius:2px; overflow:hidden; margin-top:6px; }
+.fprog > div { height:100%; width:0; background:linear-gradient(90deg,#ff9ecb,#ff69b4); border-radius:2px; }
 .composer {
   display:flex; flex-direction:column; gap:8px; padding:12px 14px max(16px, env(safe-area-inset-bottom));
   border:1px solid transparent; border-radius:24px;
@@ -3000,10 +3009,13 @@ function onOutProgress(mid, bytes, idx, total) {
   const m = outMsg.get(key);
   if (!m) return;
   m.sentBytes += bytes;
+  if (m.ring) setRing(m.ring, m.sentBytes / m.totalBytes * 100);
   if (m.bar && m.totalBytes) {
     m.bar.style.width = Math.min(100, Math.round(m.sentBytes / m.totalBytes * 100)) + '%';
+    if (m.state) m.state.textContent = '投喂中 ' + Math.min(100, Math.round(m.sentBytes / m.totalBytes * 100)) + '%';
   }
   if (idx >= total - 1) {
+    if (m.ring && m.ring.mask && m.ring.mask.parentNode) m.ring.mask.remove();
     if (m.state) m.state.textContent = '';
     if (m.source) m.source = null;
     outMsg.delete(key);
@@ -3015,30 +3027,44 @@ function addOutgoing(payload, ctrl, mid) {
   wrap.className = 'msg me';
   wrap.innerHTML = '<div class="bubble"></div>';
   const holder = wrap.querySelector('.bubble');
-  const item = { kind: payload.type, el: wrap, url: null, sentBytes: 0, totalBytes: ctrl.size, holder: holder, bar: null, state: null, source: payload.bytes };
+  const item = { kind: payload.type, el: wrap, url: null, sentBytes: 0, totalBytes: ctrl.size, holder: holder, bar: null, state: null, ring: null, source: payload.bytes };
   if (payload.type === 'text') {
     holder.textContent = payload.text;
   } else {
-    holder.innerHTML = '<div class="prog"><div></div></div><div class="pstate">准备投喂…</div>';
-    item.bar = holder.querySelector('.prog > div');
-    item.state = holder.querySelector('.pstate');
     const blob = new Blob([payload.bytes], { type: payload.mime || '' });
     item.url = URL.createObjectURL(blob);
     const box = document.createElement('div');
-    if (payload.type === 'image') {
-      const im = document.createElement('img');
-      im.className = 'm';
-      im.src = item.url;
-      box.appendChild(im);
-    } else if (payload.type === 'file') {
-      box.appendChild(makeFileCard(payload.name || '病历', payload.bytes.length, null));
+    if (payload.type === 'image' || payload.type === 'video') {
+      // 微信式：媒体本体 + 半透明遮罩圆形进度环
+      const mw = document.createElement('div');
+      mw.className = 'mwrap';
+      if (payload.type === 'image') {
+        const im = document.createElement('img');
+        im.className = 'm';
+        im.src = item.url;
+        mw.appendChild(im);
+      } else {
+        const v = document.createElement('video');
+        v.className = 'm';
+        v.controls = true;
+        v.playsInline = true;
+        v.src = item.url;
+        mw.appendChild(v);
+      }
+      const r = makeRing();
+      mw.appendChild(r.mask);
+      item.ring = r;
+      box.appendChild(mw);
     } else {
-      const v = document.createElement('video');
-      v.className = 'm';
-      v.controls = true;
-      v.playsInline = true;
-      v.src = item.url;
-      box.appendChild(v);
+      const card = makeFileCard(payload.name || '病历', payload.bytes.length, null);
+      card.appendChild((function () { const p = document.createElement('div'); p.className = 'fprog'; p.innerHTML = '<div></div>'; return p; })());
+      box.appendChild(card);
+      item.bar = card.querySelector('.fprog > div');
+      const st = document.createElement('div');
+      st.className = 'pstate';
+      st.textContent = '准备投喂…';
+      box.appendChild(st);
+      item.state = st;
     }
     holder.appendChild(box);
   }
@@ -3059,7 +3085,7 @@ async function onChannelMessage(u8) {
     const midStr = b64u.enc(mid);
     let st = recv.get(midStr);
     if (!st) {
-      st = { midStr: midStr, total: total, chunks: new Array(total), got: 0, ctrl: null, bytes: 0, el: null, holder: null, bar: null, state: null, url: null, lastAt: Date.now() };
+      st = { midStr: midStr, total: total, chunks: new Array(total), got: 0, ctrl: null, bytes: 0, el: null, holder: null, bar: null, state: null, ring: null, url: null, lastAt: Date.now() };
       recv.set(midStr, st);
     }
     st.lastAt = Date.now();
@@ -3094,22 +3120,44 @@ function renderPlaceholder(st) {
   const c = st.ctrl;
   if (c.type === 'text') return;
   if (c.type === 'confirm') return; // 密钥确认包不显示气泡
-  st.holder.innerHTML = '<div class="prog"><div></div></div><div class="pstate">接收中…</div>';
-  st.bar = st.holder.querySelector('.prog > div');
-  st.state = st.holder.querySelector('.pstate');
+  st.holder.innerHTML = '';
   if (c.thumb) {
+    // 微信式：缩略图 + 遮罩圆形进度环
+    const mw = document.createElement('div');
+    mw.className = 'mwrap';
     const im = document.createElement('img');
     im.className = 'm';
     im.src = c.thumb;
-    st.holder.appendChild(im);
+    mw.appendChild(im);
+    const r = makeRing();
+    mw.appendChild(r.mask);
+    st.ring = r;
+    st.holder.appendChild(mw);
+  } else if (c.type === 'file') {
+    const card = makeFileCard(c.name || '病历', c.size, null);
+    card.appendChild((function () { const p = document.createElement('div'); p.className = 'fprog'; p.innerHTML = '<div></div>'; return p; })());
+    st.holder.appendChild(card);
+    st.bar = card.querySelector('.fprog > div');
+    const pst = document.createElement('div');
+    pst.className = 'pstate';
+    pst.textContent = '接收中…';
+    st.holder.appendChild(pst);
+    st.state = pst;
+  } else {
+    st.holder.innerHTML = '<div class="prog"><div></div></div><div class="pstate">接收中…</div>';
+    st.bar = st.holder.querySelector('.prog > div');
+    st.state = st.holder.querySelector('.pstate');
   }
 }
 
 function updateProgress(st) {
-  if (!st.bar || !st.ctrl) return;
+  if (!st.ctrl) return;
   const pct = Math.min(100, Math.round(st.bytes / st.ctrl.size * 100));
-  st.bar.style.width = pct + '%';
-  if (st.state) st.state.textContent = '接收中 ' + pct + '%';
+  if (st.ring) { setRing(st.ring, pct); return; }
+  if (st.bar) {
+    st.bar.style.width = pct + '%';
+    if (st.state) st.state.textContent = '接收中 ' + pct + '%';
+  }
 }
 
 function finalizeIncoming(st) {
@@ -3276,6 +3324,25 @@ function fmtSize(n) {
   if (n < 1024) return n + ' B';
   if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
   return (n / 1048576).toFixed(1) + ' MB';
+}
+
+function makeRing() {
+  // 微信式圆形进度环：半透明黑遮罩 + 白色描边环 + 中央百分比
+  const mask = document.createElement('div');
+  mask.className = 'mask';
+  mask.innerHTML = '<svg class="ring" width="46" height="46" viewBox="0 0 46 46"><circle class="track" cx="23" cy="23" r="20" fill="none" stroke-width="4"/><circle class="fill" cx="23" cy="23" r="20" fill="none" stroke-width="4"/></svg><div class="pct">0%</div>';
+  const fill = mask.querySelector('.fill');
+  const C = 2 * Math.PI * 20;
+  fill.style.strokeDasharray = C.toFixed(2);
+  fill.style.strokeDashoffset = C.toFixed(2);
+  return { mask: mask, fill: fill, pct: mask.querySelector('.pct'), C: C };
+}
+
+function setRing(r, pct) {
+  if (!r) return;
+  const p = Math.max(0, Math.min(100, pct));
+  r.fill.style.strokeDashoffset = (r.C * (1 - p / 100)).toFixed(2);
+  r.pct.textContent = Math.round(p) + '%';
 }
 
 function makeFileCard(name, size, url) {
