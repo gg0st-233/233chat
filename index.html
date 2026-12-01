@@ -3013,7 +3013,7 @@ function onOutProgress(mid, bytes, idx, total) {
 function addOutgoing(payload, ctrl, mid) {
   const wrap = document.createElement('div');
   wrap.className = 'msg me';
-  wrap.innerHTML = '<div class="bubble"></div><div class="cd">出院即忘</div>';
+  wrap.innerHTML = '<div class="bubble"></div>';
   const holder = wrap.querySelector('.bubble');
   const item = { kind: payload.type, el: wrap, url: null, sentBytes: 0, totalBytes: ctrl.size, holder: holder, bar: null, state: null, source: payload.bytes };
   if (payload.type === 'text') {
@@ -3086,7 +3086,7 @@ async function onChannelMessage(u8) {
 function renderPlaceholder(st) {
   const wrap = document.createElement('div');
   wrap.className = 'msg peer';
-  wrap.innerHTML = '<div class="bubble"></div><div class="cd">出院即忘</div>';
+  wrap.innerHTML = '<div class="bubble"></div>';
   st.el = wrap;
   st.holder = wrap.querySelector('.bubble');
   $('msgs').appendChild(wrap);
