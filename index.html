@@ -2995,7 +2995,6 @@ async function pumpSend() {
       const enc = await encryptChunk(session.key, header, it.data);
       const wire = concat([header, enc]);
       transportSend(wire);
-      onOutProgress(it.mid, wire.length, it.idx, it.total);
     }
   } catch (e) {
     console.error(e);
@@ -3004,17 +3003,23 @@ async function pumpSend() {
   pumping = false;
 }
 
-function onOutProgress(mid, bytes, idx, total) {
+function onOutProgress(mid, idx, total) {
+  // 微信式进度语义：按「已实际发布到中继」的块数推进（在 nostrTick 发出后调用）
   const key = b64u.enc(mid);
   const m = outMsg.get(key);
   if (!m) return;
-  m.sentBytes += bytes;
-  if (m.ring) setRing(m.ring, m.sentBytes / m.totalBytes * 100);
-  if (m.bar && m.totalBytes) {
-    m.bar.style.width = Math.min(100, Math.round(m.sentBytes / m.totalBytes * 100)) + '%';
-    if (m.state) m.state.textContent = '投喂中 ' + Math.min(100, Math.round(m.sentBytes / m.totalBytes * 100)) + '%';
+  m.sentChunks++;
+  if (idx > 0) {
+    const pct = Math.min(100, Math.round((m.sentChunks - 1) / (total - 1) * 100));
+    if (m.ring) setRing(m.ring, pct);
+    if (m.bar) {
+      m.bar.style.width = pct + '%';
+      if (m.state) m.state.textContent = '投喂中 ' + pct + '%';
+    }
   }
   if (idx >= total - 1) {
+    if (m.ring) setRing(m.ring, 100);
+    if (m.bar) m.bar.style.width = '100%';
     if (m.ring && m.ring.mask && m.ring.mask.parentNode) m.ring.mask.remove();
     if (m.state) m.state.textContent = '';
     if (m.source) m.source = null;
@@ -3027,7 +3032,7 @@ function addOutgoing(payload, ctrl, mid) {
   wrap.className = 'msg me';
   wrap.innerHTML = '<div class="bubble"></div>';
   const holder = wrap.querySelector('.bubble');
-  const item = { kind: payload.type, el: wrap, url: null, sentBytes: 0, totalBytes: ctrl.size, holder: holder, bar: null, state: null, ring: null, source: payload.bytes };
+  const item = { kind: payload.type, el: wrap, url: null, sentChunks: 0, totalBytes: ctrl.size, holder: holder, bar: null, state: null, ring: null, source: payload.bytes };
   if (payload.type === 'text') {
     holder.textContent = payload.text;
   } else {
@@ -3760,7 +3765,13 @@ function nostrTick() {
       new DataView(lb.buffer).setUint32(0, w.length);
       parts.push(lb, w);
     }
-    nostrPublishSigned('EC2N:' + b64u.enc(concat(parts)));
+    if (nostrPublishSigned('EC2N:' + b64u.enc(concat(parts)))) {
+      // 实际发布成功后才推进发送进度（微信式语义）
+      for (const w of batch) {
+        const dv = new DataView(w.buffer, w.byteOffset, w.byteLength);
+        onOutProgress(w.slice(8, 24), dv.getUint32(0), dv.getUint32(4));
+      }
+    }
     return;
   }
   // 重传：超过 3 秒未被 relay OK 确认的事件
