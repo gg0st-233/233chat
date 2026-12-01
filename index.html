@@ -2939,7 +2939,7 @@ function startHeartbeat() {
 // PWA：仅 HTTPS 页面注册 Service Worker（本地 file:// 打开或自签证书下失败均无碍）
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', function () {
-    try { navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('SW 注册失败（自签证书下属正常）', e); }); } catch (e) {}
+    try { navigator.serviceWorker.register('sw.js?v=3').catch(function (e) { console.warn('SW 注册失败（自签证书下属正常）', e); }); } catch (e) {}
   });
 }const outQ = [];
 let pumping = false;
