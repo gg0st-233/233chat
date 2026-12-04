@@ -3253,6 +3253,22 @@ $('txt').addEventListener('keydown', function (e) {
   // Enter 直接发送；Shift+Enter 换行；中文输入法组合期间（isComposing/229）不触发
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); sendTextNow(); }
 });
+// 直接粘贴图片：Ctrl+V 截图/复制图片即发（微信式），其余内容走默认粘贴
+$('txt').addEventListener('paste', function (e) {
+  const cd = e.clipboardData || window.clipboardData;
+  if (!cd || !cd.items) return;
+  for (const it of cd.items) {
+    if (it.type && it.type.indexOf('image') === 0) {
+      const f = it.getAsFile();
+      if (f) {
+        e.preventDefault();
+        if (!f.name) { try { f = new File([f], '粘贴图片.png', { type: f.type }); } catch (err) {} }
+        handleImage(f);
+        return;
+      }
+    }
+  }
+});
 
 $('btn-img').onclick = function () { $('file-img').click(); };
 $('btn-vid').onclick = function () { $('file-vid').click(); };
