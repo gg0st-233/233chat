@@ -2752,6 +2752,7 @@ async function decryptChunk(key, aad, packed) {
 }let session = null;
 let closing = false;
 const recv = new Map();
+const doneMsgs = new Set(); // 已重组完成的消息 mid 黑名单：relay 重放（断线重连 REQ 重放/重传新事件）时直接丢弃，防同一条消息重复渲染
 const outMsg = new Map();
 const messages = [];
 
@@ -2896,6 +2897,7 @@ function wipeAll() {
   if (session && session.nostr && session.nostr.graceTimer) { clearInterval(session.nostr.graceTimer); session.nostr.graceTimer = null; }
   for (let i = messages.length - 1; i >= 0; i--) destroyMessage(i);
   purgeRecv();
+  doneMsgs.clear();
   outMsg.clear();
   try { $('txt').value = ''; } catch (e) {}
   try { $('ni-code').value = ''; } catch (e) {}
@@ -3108,6 +3110,7 @@ async function onChannelMessage(u8) {
     const total = dv.getUint32(4);
     const mid = u8.slice(8, 24);
     const midStr = b64u.enc(mid);
+    if (doneMsgs.has(midStr)) return; // 已完成消息的重放块：直接丢弃，防重复渲染
     let st = recv.get(midStr);
     if (!st) {
       st = { midStr: midStr, total: total, chunks: new Array(total), got: 0, ctrl: null, bytes: 0, el: null, holder: null, bar: null, state: null, ring: null, url: null, lastAt: Date.now() };
@@ -3195,6 +3198,7 @@ function finalizeIncoming(st) {
     // 密钥确认包：能走到这里说明 AES-GCM 解密成功 = 双方房间码 PSK 一致
     if (st.el && st.el.parentNode) st.el.remove();
     recv.delete(st.midStr);
+    doneMsgs.add(st.midStr);
     handleConfirm();
     return;
   }
@@ -3228,6 +3232,7 @@ function finalizeIncoming(st) {
   const item = { kind: c.type, el: st.el, url: st.url, holder: null, bar: null, state: null, source: null };
   messages.push(item);
   recv.delete(st.midStr);
+  doneMsgs.add(st.midStr);
 }
 
 setInterval(function () {
