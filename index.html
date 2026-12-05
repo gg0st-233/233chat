@@ -118,6 +118,9 @@ textarea { min-height:76px; }
 .dot.off { background:var(--danger); animation:none; box-shadow:0 0 8px rgba(255,77,109,.7); }
 .fp-mini { font:12px ui-monospace,Consolas,monospace; color:var(--dim); }
 .fp-ok-badge { font-size:12px; font-weight:700; color:#0e7a4c; border:1px solid rgba(43,182,115,.5); background:rgba(255,255,255,.6); border-radius:999px; padding:2px 9px; white-space:nowrap; }
+.mode-badge { font-size:12px; font-weight:800; color:#b8457f; border:1px solid rgba(255,105,180,.55); background:rgba(255,255,255,.66); border-radius:999px; padding:2px 9px; white-space:nowrap; letter-spacing:.3px; }
+.mode-badge.p2p { color:#0e7a4c; border-color:rgba(43,182,115,.6); background:rgba(232,255,244,.75); box-shadow:0 0 0 2px rgba(43,182,115,.12); }
+.mode-badge.ice { color:#8a6d00; border-color:rgba(230,180,0,.55); background:rgba(255,250,225,.75); }
 .fp-scan-status { color:#0e7a4c; font-size:14px; text-align:center; min-height:18px; font-weight:600; }
 .fp-scan-status.bad { color:var(--danger); }
 .msgs { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:10px; padding:12px 2px; }
@@ -236,6 +239,7 @@ textarea { min-height:76px; }
 <section id="scr-chat" class="screen">
   <header class="chat-head">
     <span class="dot" id="net-dot"></span>
+    <span class="mode-badge" id="mode-badge" title="当前传输路径">中继</span>
     <span class="fp-ok-badge">✓ 治疗中</span>
     <button id="btn-wipe" class="btn small danger">办理出院</button>
   </header>
@@ -2788,6 +2792,12 @@ function openChat() {
   if (session.opened) return;
   session.opened = true;
   startHeartbeat();
+  setModeBadge('ice');
+  // 12 秒内没打通就认定走中继（真打通了会由 dc.onopen 改回直连）
+  setTimeout(function () {
+    if (!session || !session.opened) return;
+    setModeBadge(session.p2p ? 'p2p' : 'relay');
+  }, 12000);
   showScreen('scr-chat');
 }
 
@@ -3592,6 +3602,7 @@ function p2pBindDc(dc) {
     if (!session || session.dc !== dc) return;
     session.p2p = true;
     if (session.nostr) session.nostr.lastPeerPing = Date.now();
+    setModeBadge('p2p');
     toast('已建立直连，传输不再经过中继', 3000);
   };
   dc.onmessage = function (ev) {
@@ -3610,7 +3621,7 @@ function p2pBindDc(dc) {
     session.p2p = false;
     session.dc = null;
     // 直连断开：中继还活着就回退中继续传，中继也没了才判对端离线
-    if (session.nostr && session.nostr.socks.length && session.nostr.peerPool) toast('直连断开，已切回公共疗区', 3000);
+    if (session.nostr && session.nostr.socks.length && session.nostr.peerPool) { setModeBadge('relay'); toast('直连断开，已切回公共疗区', 3000); }
     else onPeerGone();
   };
 }
@@ -3620,6 +3631,7 @@ function p2pTeardown() {
   if (session) { session.pc = null; session.dc = null; session.p2p = false; }
   dcQ.length = 0;
   dcBusy = false;
+  try { setModeBadge('relay'); } catch (e) {}
 }
 
 // 直连发送队列：DataChannel 自带可靠有序流，这里只做 bufferedAmount 背压，防止一次性灌爆内存
@@ -3659,6 +3671,25 @@ function transportSend(u8) {
 function setStatus(id, txt) {
   const el = $(id);
   if (el) el.textContent = txt;
+}
+
+function setModeBadge(mode) {
+  // 左上角模式徽章：直连 = 数据走 WebRTC 点对点，不经公共中继；中继 = 密文经公共 relay 存储转发
+  const el = $('mode-badge');
+  if (!el) return;
+  if (mode === 'p2p') {
+    el.className = 'mode-badge p2p';
+    el.textContent = '⚡ 直连';
+    el.title = '点对点直连：数据不经过公共中继，速度快、无队列';
+  } else if (mode === 'ice') {
+    el.className = 'mode-badge ice';
+    el.textContent = '直连中…';
+    el.title = '正在尝试点对点打洞，期间数据仍走公共中继';
+  } else {
+    el.className = 'mode-badge';
+    el.textContent = '中继';
+    el.title = '经公共中继存储转发（P2P 打不通时的兜底）';
+  }
 }
 
 function genRoomCode() {
