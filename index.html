@@ -3820,8 +3820,13 @@ function nostrEnqueueWire(u8) {
   } else {
     const ns = session.nostr;
     const last = ns.sendQ.length ? ns.sendQ[ns.sendQ.length - 1] : null;
-    if (last && last.length === 1 && last.length < NOSTR_BATCH && new DataView(last[0].buffer, last[0].byteOffset, last[0].byteLength).getUint32(0) !== 0) last.push(u8);
-    else ns.sendQ.push([u8]);
+    // 攒批：上一批未满且不是 ctrl 批（ctrl 块必须独占一批，长度不定）
+    let merged = false;
+    if (last && last.length < NOSTR_BATCH) {
+      const fdv = new DataView(last[0].buffer, last[0].byteOffset, last[0].byteLength);
+      if (fdv.getUint32(0) !== 0) { last.push(u8); merged = true; }
+    }
+    if (!merged) ns.sendQ.push([u8]);
   }
   nostrEnsureTimer();
 }
