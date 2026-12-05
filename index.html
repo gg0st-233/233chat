@@ -2872,10 +2872,15 @@ function sendBye() {
   // 主动告知对端会话结束，让对端立即焚毁，不必等心跳超时
   // 跳过签名身份冷却，保证 bye 一定发出；且不立即关 socket，让缓冲有时间 flush
   try {
-    if (session && session.opened && session.nostr && session.nostr.socks.length) {
-      nostrPublishSigned(JSON.stringify({ t: 'bye' }), true);
-      const socks = session.nostr.socks.slice();
-      setTimeout(function () { for (const w of socks) { try { w.close(); } catch (e) {} } }, 400);
+    if (session && session.opened) {
+      if (session.p2p && session.dc && session.dc.readyState === 'open') {
+        try { session.dc.send(JSON.stringify({ t: 'bye' })); } catch (e) {}
+      }
+      if (session.nostr && session.nostr.socks.length) {
+        nostrPublishSigned(JSON.stringify({ t: 'bye' }), true);
+        const socks = session.nostr.socks.slice();
+        setTimeout(function () { for (const w of socks) { try { w.close(); } catch (e) {} } }, 400);
+      }
     }
   } catch (e) {}
 }
@@ -2891,6 +2896,7 @@ function purgeRecv() {
 function wipeAll() {
   closing = true;
   closeView();
+  p2pTeardown();
   if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
   if (confirmRetry) { clearInterval(confirmRetry); confirmRetry = null; }
   if (session && session.nostr && session.nostr.reconTimer) { clearTimeout(session.nostr.reconTimer); session.nostr.reconTimer = null; }
@@ -2958,13 +2964,21 @@ $('btn-wipe').onclick = function () {
 window.addEventListener('beforeunload', function () { try { sendBye(); wipeAll(); } catch (e) {} });
 
 let hbTimer = null;
+function heartbeatSend(m) {
+  // 直连通了就走直连：零中继延迟，也不会被 relay 队列拖死
+  if (session && session.p2p && session.dc && session.dc.readyState === 'open') {
+    try { session.dc.send(JSON.stringify(m)); return; } catch (e) {}
+  }
+  nostrPublishHeartbeat(m);
+}
+
 function startHeartbeat() {
   // 断连即焚：每 10s 发一次心跳，60s 内收不到对端心跳判定对方已离线 → 双向焚毁
   if (hbTimer) clearInterval(hbTimer);
   session.nostr.lastPeerPing = Date.now();
   hbTimer = setInterval(function () {
     if (!session || !session.opened || !session.nostr) { clearInterval(hbTimer); hbTimer = null; return; }
-    try { nostrPublishHeartbeat({ t: 'ping' }); } catch (e) {}
+    try { heartbeatSend({ t: 'ping' }); } catch (e) {}
     const now = Date.now();
     // 存活判定：正在实际收/发数据本身即存活证据（大图/大文件传输时心跳可能被 relay 抖动拖延，不能误判离线焚毁）
     let flowing = false, busy = false;
@@ -3262,7 +3276,7 @@ function finalizeIncoming(st) {
   recv.delete(st.midStr);
   doneMsgs.add(st.midStr);
   // 应用层回执：告诉发送端"这条已收全、我还在"，避免对方在 relay 拥塞时误判离线
-  try { nostrPublishHeartbeat({ t: 'ack' }); } catch (e) {}
+  try { heartbeatSend({ t: 'ack' }); } catch (e) {}
 }
 
 setInterval(function () {
@@ -3515,9 +3529,126 @@ async function copyText(t) {
   ta.remove();
 }
 
-// ===== 传输抽象：唯一模式为公共中继（Nostr），握手经中继交换，消息密文存储转发 =====
+// ===== 传输抽象：Nostr 只做信令（SDP 交换），握手成功后数据走 WebRTC DataChannel 直连；打不通自动回退中继 =====
+const ICE_SERVERS = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  { urls: 'stun:stun.qq.com:3478' },
+  { urls: 'stun:stun.miwifi.com:3478' },
+  { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443'], username: 'openrelayproject', credential: 'openrelayproject' }
+];
+
+function p2pNewPc() {
+  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 });
+  session.pc = pc;
+  pc.onconnectionstatechange = function () {
+    if (!session || session.pc !== pc) return;
+    if (pc.connectionState === 'failed') p2pTeardown();
+  };
+  return pc;
+}
+
+function p2pWaitIce(pc, ms) {
+  return new Promise(function (res) {
+    if (pc.iceGatheringState === 'complete') return res();
+    let done = false;
+    const fin = function () { if (!done) { done = true; res(); } };
+    const t = setTimeout(fin, ms);
+    pc.onicegatheringstatechange = function () { if (pc.iceGatheringState === 'complete') { clearTimeout(t); fin(); } };
+  });
+}
+
+async function p2pCreateOffer() {
+  const pc = p2pNewPc();
+  const dc = pc.createDataChannel('ec', { ordered: true });
+  p2pBindDc(dc);
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await p2pWaitIce(pc, 3000);
+  return (pc.localDescription && pc.localDescription.sdp) ? pc.localDescription.sdp : '';
+}
+
+async function p2pAcceptOffer(sdp) {
+  if (!sdp) return '';
+  const pc = p2pNewPc();
+  pc.ondatachannel = function (e) { p2pBindDc(e.channel); };
+  await pc.setRemoteDescription({ type: 'offer', sdp: sdp });
+  const ans = await pc.createAnswer();
+  await pc.setLocalDescription(ans);
+  await p2pWaitIce(pc, 3000);
+  return (pc.localDescription && pc.localDescription.sdp) ? pc.localDescription.sdp : '';
+}
+
+async function p2pAcceptAnswer(sdp) {
+  if (!sdp || !session || !session.pc) return;
+  await session.pc.setRemoteDescription({ type: 'answer', sdp: sdp });
+}
+
+function p2pBindDc(dc) {
+  if (!session) return;
+  session.dc = dc;
+  try { dc.binaryType = 'arraybuffer'; } catch (e) {}
+  dc.onopen = function () {
+    if (!session || session.dc !== dc) return;
+    session.p2p = true;
+    if (session.nostr) session.nostr.lastPeerPing = Date.now();
+    toast('已建立直连，传输不再经过中继', 3000);
+  };
+  dc.onmessage = function (ev) {
+    if (!session) return;
+    if (typeof ev.data === 'string') {
+      let m = null;
+      try { m = JSON.parse(ev.data); } catch (e) {}
+      if (m && (m.t === 'ping' || m.t === 'ack')) { if (session.nostr) session.nostr.lastPeerPing = Date.now(); }
+      else if (m && m.t === 'bye') { onPeerGone(); }
+      return;
+    }
+    onChannelMessage(new Uint8Array(ev.data));
+  };
+  dc.onclose = function () {
+    if (!session || session.dc !== dc) return;
+    session.p2p = false;
+    session.dc = null;
+    // 直连断开：中继还活着就回退中继续传，中继也没了才判对端离线
+    if (session.nostr && session.nostr.socks.length && session.nostr.peerPool) toast('直连断开，已切回公共疗区', 3000);
+    else onPeerGone();
+  };
+}
+
+function p2pTeardown() {
+  try { if (session && session.pc) session.pc.close(); } catch (e) {}
+  if (session) { session.pc = null; session.dc = null; session.p2p = false; }
+  dcQ.length = 0;
+  dcBusy = false;
+}
+
+// 直连发送队列：DataChannel 自带可靠有序流，这里只做 bufferedAmount 背压，防止一次性灌爆内存
+const dcQ = [];
+let dcBusy = false;
+function p2pSendWire(u8) {
+  dcQ.push(u8);
+  if (dcBusy) return;
+  dcBusy = true;
+  dcStep();
+}
+function dcStep() {
+  const dc = session && session.dc;
+  if (!dc || dc.readyState !== 'open') { dcBusy = false; return; }
+  try {
+    while (dcQ.length && dc.bufferedAmount < 4 * 1024 * 1024) {
+      const w = dcQ.shift();
+      dc.send(w.buffer.slice(w.byteOffset, w.byteOffset + w.byteLength));
+      const dv = new DataView(w.buffer, w.byteOffset, w.byteLength);
+      onOutProgress(w.slice(8, 24), dv.getUint32(0), dv.getUint32(4));
+    }
+  } catch (e) { console.error(e); }
+  if (dcQ.length && session && session.dc && session.dc.readyState === 'open') setTimeout(dcStep, 30);
+  else dcBusy = false;
+}
+
 function transportOpen() {
-  return !!session && session.mode === 'nostr' && session.nostr.socks.length > 0 && !!session.nostr.peerPool;
+  if (!session || session.mode !== 'nostr') return false;
+  if (session.p2p && session.dc && session.dc.readyState === 'open') return true;
+  return session.nostr.socks.length > 0 && !!session.nostr.peerPool;
 }
 
 function transportSend(u8) {
@@ -3553,7 +3684,10 @@ function relayOnOffer(msg) {
       const kp = await genEphemeralKey();
       session.kp = kp.kp;
       session.pubRaw = kp.pubRaw;
-      const ans = await compressJSON({ v: 1, t: 'answer', k: b64u.enc(kp.pubRaw), s: '' });
+      // 顺手完成 WebRTC 应答：信令里带回 answer SDP，双方随后尝试直连
+      let ansSdp = '';
+      try { ansSdp = await p2pAcceptOffer(obj.sdp || ''); } catch (e) { console.warn('P2P answer 生成失败，继续用中继', e); }
+      const ans = await compressJSON({ v: 1, t: 'answer', k: b64u.enc(kp.pubRaw), s: '', sdp: ansSdp });
       const outMsg = { t: 'answer', h: ans, np: session.nostr.poolPks };
       relaySendJson(outMsg);
       await finalizeCrypto();
@@ -3575,6 +3709,8 @@ function relayOnAnswer(msg) {
       const obj = await decompressJSON(msg.h);
       if (!obj || obj.t !== 'answer') throw new Error('不是应答包');
       session.peerPubRaw = b64u.dec(obj.k);
+      // 先接住对方的 WebRTC answer（没有就继续走中继，不影响使用）
+      if (obj.sdp) { try { await p2pAcceptAnswer(obj.sdp); } catch (e) { console.warn('P2P answer 应用失败，继续用中继', e); } }
       // 重置传输残留，切换到新候选
       outQ.length = 0;
       purgeRecv();
@@ -3642,6 +3778,7 @@ function nostrInitSession(role, room) {
   session = {
     ws: null, role: role, mode: 'nostr', kp: null, pubRaw: null, peerPubRaw: null,
     key: null, fp: null, opened: false, fpVerified: false, room: room,
+    pc: null, dc: null, p2p: false,
     nostr: {
       pool: pool, poolPks: poolPks, peerPool: null, offerSent: false,
       socks: [], seen: new Set(), pending: new Map(), reconTimer: null, graceTimer: null,
@@ -3692,7 +3829,10 @@ function nostrOnConnected() {
       const kp = await genEphemeralKey();
       session.kp = kp.kp;
       session.pubRaw = kp.pubRaw;
-      const blob = await compressJSON({ v: 1, t: 'offer', k: b64u.enc(kp.pubRaw), s: '' });
+      // 顺手把 WebRTC offer 塞进信令包：握手成功后走直连；直连失败不影响中继传输
+      let sdp = '';
+      try { sdp = await p2pCreateOffer(); } catch (e) { console.warn('P2P offer 生成失败，继续用中继', e); }
+      const blob = await compressJSON({ v: 1, t: 'offer', k: b64u.enc(kp.pubRaw), s: '', sdp: sdp });
       nostrPublishHandshake({ t: 'offer', h: blob, np: session.nostr.poolPks });
       setStatus('ni-status', '已连上公共疗区，等待病友挂号…');
     } catch (e) {
@@ -3815,6 +3955,8 @@ function nostrHandleBlocks(content) {
 }
 
 function nostrEnqueueWire(u8) {
+  // 直连优先：DataChannel 一通，数据就不再经过公共中继（速度快百倍、无队列拥塞）
+  if (session && session.p2p && session.dc && session.dc.readyState === 'open') { p2pSendWire(u8); return; }
   // 按 wire 头 idx 区分：ctrl 块 idx=0 单独成批（其长度不定），数据块攒批
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   const isCtrl = dv.getUint32(0) === 0;
