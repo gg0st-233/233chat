@@ -3261,6 +3261,8 @@ function finalizeIncoming(st) {
   messages.push(item);
   recv.delete(st.midStr);
   doneMsgs.add(st.midStr);
+  // 应用层回执：告诉发送端"这条已收全、我还在"，避免对方在 relay 拥塞时误判离线
+  try { nostrPublishHeartbeat({ t: 'ack' }); } catch (e) {}
 }
 
 setInterval(function () {
@@ -3608,6 +3610,7 @@ const NOSTR_POOL_SIZE = 12;
 const NOSTR_DATA_POOL = NOSTR_POOL_SIZE - 1; // 最后一个身份专供心跳，不参与数据轮转（否则大文件传输期间心跳必被冷却丢弃）
 const NOSTR_BATCH = 3;
 const NOSTR_COOLDOWN = 1200;
+const NOSTR_MAX_INFLIGHT = 16; // 背压：未确认事件上限，超过就暂停发新块，别把 relay 推送队列灌爆
 const NOSTR_EXPIRY = 1200; // NIP-40：事件过期时间 = 发布时刻 +20 分钟，relay 到期自动删除密文（防无限期留存）
 
 function nostrBytesToHex(u8) { let s = ''; for (let i = 0; i < u8.length; i++) s += (u8[i] < 16 ? '0' : '') + u8[i].toString(16); return s; }
@@ -3665,7 +3668,7 @@ function nostrPublishSigned(content, skipCooldown) {
   ns.nextIdx = (idx + 1) % NOSTR_DATA_POOL;
   const ev = nostrSignEvent(ns.pool[idx], NOSTR_KIND, [['d', session.room]], content);
   nostrBroadcast(ev);
-  ns.pending.set(ev.id, { content: content, tries: 1, at: now });
+  ns.pending.set(ev.id, { ev: ev, tries: 1, at: now });
   nostrEnsureTimer();
   return true;
 }
@@ -3780,7 +3783,7 @@ function nostrOnEvent(ev) {
       // 心跳与告别信号（明文，只含类型无内容）
       let m = null;
       try { m = JSON.parse(ev.content); } catch (e) {}
-      if (m && m.t === 'ping') { ns.lastPeerPing = Date.now(); }
+      if (m && (m.t === 'ping' || m.t === 'ack')) { ns.lastPeerPing = Date.now(); }
       else if (m && m.t === 'bye') { onPeerGone(); }
     }
     return;
@@ -3840,9 +3843,17 @@ function nostrTick() {
   if (!session || session.mode !== 'nostr') return;
   const ns = session.nostr;
   const now = Date.now();
-  // 优先发队列；队列空时检查未确认事件的重传
-  if (ns.sendQ.length) {
-    if (now - ns.lastUsed[ns.nextIdx] < NOSTR_COOLDOWN) return;
+  // 1) 超时未确认事件：重发同一事件（id/签名不变，接收端按 seen 去重），最多 3 次，每 tick 至多 1 个防风暴
+  for (const [id, p] of ns.pending) {
+    if (now - p.at < 3000) continue;
+    if (p.tries >= 3) { ns.pending.delete(id); continue; }
+    p.tries++;
+    p.at = now;
+    nostrBroadcast(p.ev);
+    break;
+  }
+  // 2) 背压：在途未确认事件过多时暂停发新块，避免把 relay 队列灌爆（队列一爆，心跳就迟到，双方会误判离线）
+  if (ns.sendQ.length && ns.pending.size < NOSTR_MAX_INFLIGHT && now - ns.lastUsed[ns.nextIdx] >= NOSTR_COOLDOWN) {
     const batch = ns.sendQ.shift();
     // 每个 wire 前加 4B 长度前缀（ctrl 长度不定，接收端按前缀切）
     const parts = [];
@@ -3857,17 +3868,6 @@ function nostrTick() {
         const dv = new DataView(w.buffer, w.byteOffset, w.byteLength);
         onOutProgress(w.slice(8, 24), dv.getUint32(0), dv.getUint32(4));
       }
-    }
-    return;
-  }
-  // 重传：超过 3 秒未被 relay OK 确认的事件
-  for (const [id, p] of ns.pending) {
-    if (p.tries >= 3) { ns.pending.delete(id); continue; }
-    if (now - p.at > 3000) {
-      p.tries++;
-      p.at = now;
-      ns.pending.delete(id);
-      if (nostrPublishSigned(p.content)) break;
     }
   }
   if (!ns.sendQ.length && !ns.pending.size) {
