@@ -2966,13 +2966,21 @@ function startHeartbeat() {
     if (!session || !session.opened || !session.nostr) { clearInterval(hbTimer); hbTimer = null; return; }
     try { nostrPublishHeartbeat({ t: 'ping' }); } catch (e) {}
     const now = Date.now();
-    // 存活判定兜底：正在实际收/发数据本身即存活证据（大图/大文件传输时心跳可能延迟，不能误判离线焚毁）
-    let flowing = false;
+    // 存活判定：正在实际收/发数据本身即存活证据（大图/大文件传输时心跳可能被 relay 抖动拖延，不能误判离线焚毁）
+    let flowing = false, busy = false;
     for (const [, st] of recv) { if (now - st.lastAt < 30000) { flowing = true; break; } }
-    if (!flowing) {
-      for (const [, it] of outMsg) { if (now - (it.lastAt || 0) < 30000) { flowing = true; break; } }
+    if (recv.size) busy = true;
+    for (const [, it] of outMsg) {
+      if (now - (it.lastAt || 0) < 30000) { flowing = true; busy = true; break; }
     }
-    if (!flowing && now - session.nostr.lastPeerPing > 60000) onPeerGone();
+    if (!flowing && outMsg.size) busy = true;
+    const silentFor = now - session.nostr.lastPeerPing;
+    const limit = busy ? 180000 : 90000; // 传输中放宽到 3 分钟；空闲时 90 秒无对端心跳才判离线
+    if (!flowing && silentFor > limit) onPeerGone();
+    // 诊断快照（仅计数，无内容），用于排查"发大图/大文件后断开"
+    try {
+      window.__dbg = { t: now, socks: session.nostr.socks.length, pingAgo: silentFor, recv: recv.size, out: outMsg.size, q: session.nostr.sendQ.length, pend: session.nostr.pending.size, flowing: flowing, busy: busy };
+    } catch (e) {}
   }, 10000);
 }
 // PWA：仅 HTTPS 页面注册 Service Worker（本地 file:// 打开或自签证书下失败均无碍）
@@ -3141,6 +3149,7 @@ async function onChannelMessage(u8) {
     }
     if (st.ctrl && st.got === total) finalizeIncoming(st);
   } catch (e) {
+    try { window.__errs = (window.__errs || 0) + 1; } catch (e2) {}
     console.error(e);
   }
 }
@@ -3189,6 +3198,11 @@ function renderPlaceholder(st) {
 function updateProgress(st) {
   if (!st.ctrl) return;
   const pct = Math.min(100, Math.round(st.bytes / st.ctrl.size * 100));
+  // 节流：进度未明显变化时不写 DOM，避免接收大文件时每块都强制排版拖慢主线程
+  const now = Date.now();
+  if (pct !== 100 && st.lastPct !== undefined && Math.abs(pct - st.lastPct) < 2 && now - (st.lastPctAt || 0) < 200) return;
+  st.lastPct = pct;
+  st.lastPctAt = now;
   if (st.ring) { setRing(st.ring, pct); return; }
   if (st.bar) {
     st.bar.style.width = pct + '%';
@@ -3726,9 +3740,10 @@ function nostrConnect() {
     };
     ws.onmessage = function (e) { nostrOnMessage(e.data); };
     ws.onerror = function () {};
-    ws.onclose = function () {
+    ws.onclose = function (ev) {
       clearTimeout(timeout);
       if (!session || session.mode !== 'nostr') return;
+      try { (window.__closes = window.__closes || []).push({ t: Date.now(), code: ev && ev.code, reason: (ev && ev.reason) || '' }); if (window.__closes.length > 40) window.__closes.shift(); } catch (e) {}
       const k = session.nostr.socks.indexOf(ws);
       if (k !== -1) session.nostr.socks.splice(k, 1);
       if (session.ws === ws) session.ws = null;
