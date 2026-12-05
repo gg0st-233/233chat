@@ -2989,7 +2989,8 @@ function startHeartbeat() {
     }
     if (!flowing && outMsg.size) busy = true;
     const silentFor = now - session.nostr.lastPeerPing;
-    const limit = busy ? 180000 : 90000; // 传输中放宽到 3 分钟；空闲时 90 秒无对端心跳才判离线
+    // 直连是可靠通道，45 秒无心跳基本可判对端已走；走中继时放宽到 90 秒（公共 relay 抖动大）；传输中一律 3 分钟
+    const limit = busy ? 180000 : (session.p2p ? 45000 : 90000);
     if (!flowing && silentFor > limit) onPeerGone();
     // 诊断快照（仅计数，无内容），用于排查"发大图/大文件后断开"；仅 ?dbg=1 时写入 DOM 供外部读取
     try {
