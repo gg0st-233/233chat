@@ -2977,9 +2977,15 @@ function startHeartbeat() {
     const silentFor = now - session.nostr.lastPeerPing;
     const limit = busy ? 180000 : 90000; // 传输中放宽到 3 分钟；空闲时 90 秒无对端心跳才判离线
     if (!flowing && silentFor > limit) onPeerGone();
-    // 诊断快照（仅计数，无内容），用于排查"发大图/大文件后断开"
+    // 诊断快照（仅计数，无内容），用于排查"发大图/大文件后断开"；仅 ?dbg=1 时写入 DOM 供外部读取
     try {
       window.__dbg = { t: now, socks: session.nostr.socks.length, pingAgo: silentFor, recv: recv.size, out: outMsg.size, q: session.nostr.sendQ.length, pend: session.nostr.pending.size, flowing: flowing, busy: busy };
+      if (location.search.indexOf('dbg=1') !== -1) {
+        document.documentElement.setAttribute('data-dbg', JSON.stringify(window.__dbg));
+        document.documentElement.setAttribute('data-closes', JSON.stringify((window.__closes || []).slice(-6)));
+        document.documentElement.setAttribute('data-errs', String(window.__errs || 0));
+        document.documentElement.setAttribute('data-msgs', JSON.stringify(Array.from(document.querySelectorAll('#msgs .msg .bubble')).map(function (b) { return b.textContent.slice(0, 40); })));
+      }
     } catch (e) {}
   }, 10000);
 }
