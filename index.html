@@ -2964,8 +2964,15 @@ function startHeartbeat() {
   session.nostr.lastPeerPing = Date.now();
   hbTimer = setInterval(function () {
     if (!session || !session.opened || !session.nostr) { clearInterval(hbTimer); hbTimer = null; return; }
-    try { nostrPublishHandshake({ t: 'ping' }); } catch (e) {}
-    if (Date.now() - session.nostr.lastPeerPing > 60000) onPeerGone();
+    try { nostrPublishHeartbeat({ t: 'ping' }); } catch (e) {}
+    const now = Date.now();
+    // 存活判定兜底：正在实际收/发数据本身即存活证据（大图/大文件传输时心跳可能延迟，不能误判离线焚毁）
+    let flowing = false;
+    for (const [, st] of recv) { if (now - st.lastAt < 30000) { flowing = true; break; } }
+    if (!flowing) {
+      for (const [, it] of outMsg) { if (now - (it.lastAt || 0) < 30000) { flowing = true; break; } }
+    }
+    if (!flowing && now - session.nostr.lastPeerPing > 60000) onPeerGone();
   }, 10000);
 }
 // PWA：仅 HTTPS 页面注册 Service Worker（本地 file:// 打开或自签证书下失败均无碍）
@@ -3031,6 +3038,7 @@ function onOutProgress(mid, idx, total) {
   const m = outMsg.get(key);
   if (!m) return;
   m.sentChunks++;
+  m.lastAt = Date.now();
   if (idx > 0) {
     const pct = Math.min(100, Math.round((m.sentChunks - 1) / (total - 1) * 100));
     if (m.ring) setRing(m.ring, pct);
@@ -3054,7 +3062,7 @@ function addOutgoing(payload, ctrl, mid) {
   wrap.className = 'msg me';
   wrap.innerHTML = '<div class="bubble"></div>';
   const holder = wrap.querySelector('.bubble');
-  const item = { kind: payload.type, el: wrap, url: null, sentChunks: 0, totalBytes: ctrl.size, holder: holder, bar: null, state: null, ring: null, source: payload.bytes };
+  const item = { kind: payload.type, el: wrap, url: null, sentChunks: 0, totalBytes: ctrl.size, lastAt: Date.now(), holder: holder, bar: null, state: null, ring: null, source: payload.bytes };
   if (payload.type === 'text') {
     holder.textContent = payload.text;
   } else {
@@ -3577,6 +3585,7 @@ function relaySendJson(m) {
 const NOSTR_RELAYS = ['wss://relay.nostr.net', 'wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.nostr.band', 'wss://relay.primal.net', 'wss://offchain.pub'];
 const NOSTR_KIND = 20078;
 const NOSTR_POOL_SIZE = 12;
+const NOSTR_DATA_POOL = NOSTR_POOL_SIZE - 1; // 最后一个身份专供心跳，不参与数据轮转（否则大文件传输期间心跳必被冷却丢弃）
 const NOSTR_BATCH = 3;
 const NOSTR_COOLDOWN = 1200;
 const NOSTR_EXPIRY = 1200; // NIP-40：事件过期时间 = 发布时刻 +20 分钟，relay 到期自动删除密文（防无限期留存）
@@ -3627,17 +3636,27 @@ function nostrBroadcast(ev) {
 
 function nostrPublishSigned(content, skipCooldown) {
   // 用下一个冷却就绪的身份签名并广播，挂 pending 等待自己订阅回读确认
+  // 只在数据身份池（0..NOSTR_DATA_POOL-1）内轮转；末位身份保留给心跳
   const ns = session.nostr;
   const now = Date.now();
   const idx = ns.nextIdx;
   if (!skipCooldown && now - ns.lastUsed[idx] < NOSTR_COOLDOWN) return false;
   ns.lastUsed[idx] = now;
-  ns.nextIdx = (idx + 1) % NOSTR_POOL_SIZE;
+  ns.nextIdx = (idx + 1) % NOSTR_DATA_POOL;
   const ev = nostrSignEvent(ns.pool[idx], NOSTR_KIND, [['d', session.room]], content);
   nostrBroadcast(ev);
   ns.pending.set(ev.id, { content: content, tries: 1, at: now });
   nostrEnsureTimer();
   return true;
+}
+
+function nostrPublishHeartbeat(m) {
+  // 心跳走专属身份（末位）：不吃数据池冷却、不进 pending 重传。10s 一次远低于 per-pubkey 限流
+  const ns = session.nostr;
+  try {
+    const ev = nostrSignEvent(ns.pool[NOSTR_POOL_SIZE - 1], NOSTR_KIND, [['d', session.room]], JSON.stringify(m));
+    nostrBroadcast(ev);
+  } catch (e) {}
 }
 
 function nostrPublishHandshake(m) {
